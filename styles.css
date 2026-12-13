@@ -56,6 +56,14 @@ button { cursor: pointer; }
 .section-heading h2 { font: 700 21px Manrope, "Segoe UI", sans-serif; letter-spacing: -.7px; margin: 6px 0 0; display: flex; align-items: center; gap: 9px; }
 .count-pill { border-radius: 20px; padding: 3px 8px; background: #eaf1ec; color: #557765; font: 600 11px "DM Sans", sans-serif; }
 .desktop-create { min-height: 39px; font-size: 12px; }
+.subject-folder-list { display: grid; gap: 20px; }
+.subject-folder { border-top: 1px solid var(--line); padding-top: 15px; }
+.subject-folder-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.subject-folder-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.subject-folder-title > div { min-width: 0; }
+.subject-folder-title h3 { margin: 0 0 3px; font: 700 15px Manrope, "Segoe UI", sans-serif; overflow-wrap: anywhere; }
+.subject-folder-title > div > span { color: #8b948e; font-size: 10px; }
+.subject-add-button { min-height: 34px; padding: 0 11px; font-size: 10px; white-space: nowrap; }
 .quiz-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px; }
 .quiz-card { min-width: 0; border: 1px solid #e9ece8; border-radius: 12px; padding: 17px; background: white; transition: box-shadow .18s, transform .18s; }
 .quiz-card:hover { box-shadow: 0 8px 26px #18352a0d; transform: translateY(-2px); }
@@ -94,6 +102,9 @@ button { cursor: pointer; }
 .form-card, .review-card { background: #fff; border: 1px solid #e8ece8; border-radius: 13px; padding: 23px; }
 .field-label { display: block; color: #3c4842; font-size: 12px; font-weight: 700; margin-bottom: 8px; }
 .text-input { width: 100%; height: 43px; border: 1px solid #e0e6e0; border-radius: 8px; padding: 0 12px; outline: 0; color: var(--ink); font-size: 13px; }
+.field-hint { margin: 6px 0 0; color: #89938c; font-size: 10px; line-height: 1.5; }
+.exercise-label { margin-top: 16px; }
+.optional-label { margin-left: 4px; color: #89938c; font-size: 10px; font-weight: 400; }
 .text-input:focus, .answer-textarea:focus { border-color: #8fb49b; box-shadow: 0 0 0 3px #75a78417; }
 .text-input::placeholder, .answer-textarea::placeholder { color: #adb6b0; }
 .input-divider { display: flex; align-items: center; gap: 12px; margin: 22px 0 14px; color: #87948b; font-size: 9px; letter-spacing: 1.1px; font-weight: 700; }
@@ -147,7 +158,9 @@ button { cursor: pointer; }
 .review-actions { display: flex; justify-content: space-between; gap: 10px; margin-top: 16px; }
 
 .play-shell { max-width: 900px; }
-.play-subject { display: inline-flex; align-items: center; gap: 6px; color: #65746a; font-size: 12px; font-weight: 600; }
+.play-subject { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 44%; color: #b4beb7; font-size: 12px; font-weight: 600; }
+.play-subject svg { flex: 0 0 auto; }
+.play-subject > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .quiz-progress { max-width: 640px; margin: 32px auto 0; }
 .quiz-progress-label { display: flex; justify-content: space-between; margin-bottom: 9px; font-size: 9px; font-weight: 700; letter-spacing: 1px; color: #728078; }
 .of-label { color: #a6aea8; }
@@ -238,6 +251,8 @@ body { background: var(--page); color: var(--ink); }
 .answer-review-copy > strong, .field-label, .upload-zone strong { color: var(--ink); }
 .topbar .brand { color: var(--ink); }
 .section-heading h2 .count-pill { background: #25342a; color: #a9d0b4; }
+.subject-folder-title h3 { color: var(--ink); }
+.subject-folder-title > div > span, .field-hint, .optional-label { color: #929d95; }
 .subject-icon, .empty-book, .upload-icon, .weak-icon {
   color: #a0c9aa;
   background: #25352a;
@@ -318,6 +333,9 @@ body { background: var(--page); color: var(--ink); }
   .library-section { padding-top: 23px; }
   .section-heading h2 { font-size: 18px; }
   .desktop-create { min-height: 35px; padding: 0 10px; font-size: 10px; }
+  .subject-folder-heading { gap: 8px; }
+  .subject-folder-title { gap: 8px; }
+  .subject-add-button { min-height: 32px; padding: 0 8px; font-size: 9px; }
   .quiz-grid { grid-template-columns: 1fr; gap: 10px; }
   .quiz-card { padding: 14px; }
   .quiz-card h3 { margin-top: 11px; }
@@ -336,7 +354,7 @@ body { background: var(--page); color: var(--ink); }
   .correct-hint label { margin-left: auto; }
   .topic-input { width: 70px; }
   .review-actions .button { padding: 0 10px; font-size: 10px; }
-  .play-subject { font-size: 10px; }
+  .play-subject { max-width: 35%; font-size: 10px; }
   .quiz-progress { margin-top: 25px; }
   .question-stage { margin-top: 38px; }
   .question-stage h1 { letter-spacing: -1px; }

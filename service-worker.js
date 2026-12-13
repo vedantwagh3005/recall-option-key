@@ -1,4 +1,4 @@
-const CACHE_NAME = "option-key-static-v1";
+const CACHE_NAME = "option-key-static-v2";
 const APP_FILES = [
   "./",
   "./index.html",

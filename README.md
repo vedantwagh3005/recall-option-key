@@ -30,3 +30,11 @@ Because this answer-key format contains only correct letters, practice asks whic
 There is no account, backend, or AI service. Quiz data and progress stay in this browser's local storage. Photos are processed in the browser and are not saved or uploaded. On first image scan, the app downloads the Tesseract.js OCR engine and English language data; OCR then runs locally. The app shell is cached for offline use after the first visit to its HTTPS install page.
 
 On Android, open the HTTPS app address in Chrome and choose **Install app** / **Add to Home screen**. No app-store listing is needed.
+
+## Organizing subjects and exercises
+
+Enter a subject name when creating a quiz. Reuse an existing subject to keep its exercises together, or enter a new name to create another subject folder. Each quiz can have an exercise/subfolder name such as `Exercise 1`; if left blank, the app assigns the next numbered exercise. The library groups saved quizzes by subject, and each subject has an **Add exercise** shortcut.
+
+## Install
+
+Open [Recall Option Key](https://vedantwagh3005.github.io/recall-option-key/) on your phone. In Chrome, open the browser menu and tap **Install app** or **Add to Home screen**. After the first visit, the app shell works offline; image OCR needs an internet connection the first time to download its engine and English language data.

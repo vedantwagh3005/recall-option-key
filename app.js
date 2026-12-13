@@ -4,7 +4,7 @@ const root = document.querySelector("#app");
 const state = {
   quizzes: loadQuizzes(),
   screen: "library",
-  draft: { subject: "", text: "", questions: [], filename: "" },
+  draft: { subject: "", exerciseName: "", text: "", questions: [], filename: "" },
   toast: "",
   toastTimer: null,
 };
@@ -12,7 +12,22 @@ const state = {
 function loadQuizzes() {
   try {
     const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
-    return Array.isArray(stored) ? stored : [];
+    if (!Array.isArray(stored)) return [];
+    const nextExerciseNumbers = new Map();
+    return stored.map((quiz) => {
+      const subject = typeof quiz.subject === "string" && quiz.subject.trim()
+        ? quiz.subject.trim()
+        : "Unsorted";
+      const previousNumber = nextExerciseNumbers.get(subject) || 0;
+      const exerciseName = typeof quiz.exerciseName === "string" && quiz.exerciseName.trim()
+        ? quiz.exerciseName.trim()
+        : `Exercise ${previousNumber + 1}`;
+      const numberedExercise = /^Exercise\s+(\d+)$/i.exec(exerciseName);
+      nextExerciseNumbers.set(subject, numberedExercise
+        ? Math.max(previousNumber, Number(numberedExercise[1]))
+        : previousNumber + 1);
+      return { ...quiz, subject, exerciseName };
+    });
   } catch {
     return [];
   }
@@ -72,6 +87,27 @@ function progressFor(quiz) {
   return quiz.answers.filter((answer) => answer !== null).length;
 }
 
+function subjectNames() {
+  return [...new Set(state.quizzes.map((quiz) => quiz.subject).filter(Boolean))]
+    .sort((a, b) => a.localeCompare(b));
+}
+
+function exerciseNamesForSubject(subject) {
+  return [...new Set(state.quizzes
+    .filter((quiz) => quiz.subject === subject)
+    .map((quiz) => quiz.exerciseName)
+    .filter(Boolean))];
+}
+
+function nextExerciseName(subject) {
+  const highestNumber = state.quizzes.reduce((highest, quiz) => {
+    if (quiz.subject !== subject) return highest;
+    const match = /^Exercise\s+(\d+)$/i.exec(quiz.exerciseName || "");
+    return match ? Math.max(highest, Number(match[1])) : highest;
+  }, 0);
+  return `Exercise ${highestNumber + 1}`;
+}
+
 function render() {
   root.innerHTML = `${state.screen === "library" ? libraryView()
     : state.screen === "create" ? createView()
@@ -84,6 +120,19 @@ function render() {
 function libraryView() {
   const quizzes = [...state.quizzes].sort((a, b) => b.updatedAt - a.updatedAt);
   const totalQuestions = quizzes.reduce((sum, quiz) => sum + quiz.questions.length, 0);
+  const bySubject = new Map();
+  for (const quiz of quizzes) {
+    if (!bySubject.has(quiz.subject)) bySubject.set(quiz.subject, []);
+    bySubject.get(quiz.subject).push(quiz);
+  }
+  const subjectFolders = [...bySubject.entries()].map(([subject, exercises]) => `
+    <section class="subject-folder">
+      <header class="subject-folder-heading">
+        <div class="subject-folder-title"><span class="subject-icon">${icon("book", 19)}</span><div><h3>${escapeHtml(subject)}</h3><span>${exercises.length} exercise${exercises.length === 1 ? "" : "s"}</span></div></div>
+        <button class="button button-secondary subject-add-button" data-action="new-quiz" data-subject="${escapeHtml(subject)}">${icon("plus", 15)} Add exercise</button>
+      </header>
+      <div class="quiz-grid">${exercises.map(quizCard).join("")}</div>
+    </section>`).join("");
   return `<main class="shell">
     <header class="topbar"><a class="brand" href="#" data-action="home"><span class="brand-mark">r</span> recall · option key</a><span class="privacy-chip">${icon("lock", 14)} Saved on this device</span></header>
     <section class="hero">
@@ -94,7 +143,7 @@ function libraryView() {
     </section>
     <section class="library-section">
       <div class="section-heading"><div><span class="eyebrow">YOUR COLLECTION</span><h2>Study library <span class="count-pill">${quizzes.length}</span></h2></div><button class="button button-secondary desktop-create" data-action="new-quiz">${icon("plus", 17)} New quiz</button></div>
-      ${quizzes.length ? `<div class="quiz-grid">${quizzes.map(quizCard).join("")}</div>` : emptyLibrary()}
+      ${quizzes.length ? `<div class="subject-folder-list">${subjectFolders}</div>` : emptyLibrary()}
       <div class="library-footnote">${icon("lock", 14)} Your quizzes and progress stay in this browser. Nothing is synced.</div>
     </section>
     <footer class="footer"><span>${icon("book", 15)} ${totalQuestions} question${totalQuestions === 1 ? "" : "s"} ready when you are</span><span>Private by design</span></footer>
@@ -107,8 +156,8 @@ function quizCard(quiz) {
   const finished = answered === quiz.questions.length;
   const score = quiz.bestScore === null ? "" : `<span class="best-score">${icon("check", 13)} Best ${quiz.bestScore}/${quiz.questions.length}</span>`;
   return `<article class="quiz-card">
-    <div class="card-top"><span class="subject-icon">${icon("book", 19)}</span><button class="icon-button delete-quiz" title="Delete ${escapeHtml(quiz.subject)} quiz" aria-label="Delete ${escapeHtml(quiz.subject)} quiz" data-action="delete-quiz" data-id="${quiz.id}">${icon("trash", 17)}</button></div>
-    <h3>${escapeHtml(quiz.subject)}</h3><div class="card-meta"><span>${quiz.questions.length} questions</span><span class="meta-dot"></span><span>${formatDate(quiz.updatedAt)}</span></div>
+    <div class="card-top"><span class="subject-icon">${icon("book", 19)}</span><button class="icon-button delete-quiz" title="Delete ${escapeHtml(quiz.exerciseName)} in ${escapeHtml(quiz.subject)}" aria-label="Delete ${escapeHtml(quiz.exerciseName)} in ${escapeHtml(quiz.subject)}" data-action="delete-quiz" data-id="${quiz.id}">${icon("trash", 17)}</button></div>
+    <h3>${escapeHtml(quiz.exerciseName || "Exercise")}</h3><div class="card-meta"><span>${quiz.questions.length} questions</span><span class="meta-dot"></span><span>${formatDate(quiz.updatedAt)}</span></div>
     <div class="progress-label"><span>${finished ? "Completed" : answered ? "In progress" : "Not started"}</span><span>${percent}%</span></div><div class="progress-track"><span style="width:${percent}%"></span></div>
     <div class="card-bottom">${score}<button class="text-button" data-action="${finished ? "play-again" : "resume"}" data-id="${quiz.id}">${finished ? "Practice again" : answered ? "Continue" : "Start quiz"} ${icon("arrow", 15)}</button></div>
   </article>`;
@@ -119,12 +168,17 @@ function emptyLibrary() {
 }
 
 function createView() {
+  const subjects = subjectNames();
+  const exercises = exerciseNamesForSubject(state.draft.subject);
   return `<main class="shell narrow-shell">
     <header class="topbar"><button class="back-link" data-action="home">${icon("back", 18)} Library</button><a class="brand" href="#" data-action="home"><span class="brand-mark">r</span> recall</a><span class="privacy-chip">${icon("lock", 14)} Private</span></header>
     <div class="step-indicator"><span class="step-active"></span><span></span><span></span></div>
     <section class="create-intro"><span class="eyebrow">NEW STUDY SET</span><h1>Make it yours.</h1><p>Add a subject and an answer key. We’ll extract question numbers and their correct option letters (A–D) for you to review.</p></section>
     <div class="form-card">
-      <label class="field-label" for="subject-input">What are you studying?</label><input id="subject-input" class="text-input" maxlength="60" placeholder="e.g. Biology · Cell structure" value="${escapeHtml(state.draft.subject)}" />
+      <label class="field-label" for="subject-input">Subject folder</label><input id="subject-input" class="text-input" list="subject-options" maxlength="60" placeholder="e.g. Biology" value="${escapeHtml(state.draft.subject)}" /><datalist id="subject-options">${subjects.map((subject) => `<option value="${escapeHtml(subject)}"></option>`).join("")}</datalist>
+      <p class="field-hint">Reuse a subject to keep its exercises together, or enter a new subject.</p>
+      <label class="field-label exercise-label" for="exercise-input">Exercise / subfolder <span class="optional-label">Optional</span></label><input id="exercise-input" class="text-input" list="exercise-options" maxlength="60" placeholder="e.g. Exercise 1" value="${escapeHtml(state.draft.exerciseName)}" /><datalist id="exercise-options">${exercises.map((exercise) => `<option value="${escapeHtml(exercise)}"></option>`).join("")}</datalist>
+      <p class="field-hint">Leave blank to create the next numbered exercise automatically.</p>
       <div class="input-divider"><span>ADD YOUR ANSWER KEY</span></div>
       <div class="source-tabs"><button class="source-tab active" data-action="source-text">${icon("file", 16)} Paste text</button><button class="source-tab" data-action="source-image">${icon("image", 16)} Upload a photo</button></div>
       <div class="source-panel" id="text-panel"><label class="field-label" for="answer-text">Question numbers and correct options</label><textarea id="answer-text" class="answer-textarea" placeholder="Enter one number and its correct option per line:\\n\\n1. B\\n2) D\\nQ3: A\\nQuestion 4 - C\\n\\nYou can also paste rows like: 1 B, 2 D">${escapeHtml(state.draft.text)}</textarea><div class="textarea-hint"><span>Only question numbers and A, B, C, or D are used; other text is ignored.</span><span class="char-count">${state.draft.text.length} chars</span></div></div>
@@ -141,7 +195,7 @@ function reviewView() {
   return `<main class="shell narrow-shell">
     <header class="topbar"><button class="back-link" data-action="back-create">${icon("back", 18)} Edit source</button><a class="brand" href="#" data-action="home"><span class="brand-mark">r</span> recall</a><span class="privacy-chip">${icon("lock", 14)} Private</span></header>
     <div class="step-indicator"><span class="step-done"></span><span class="step-active"></span><span></span></div>
-    <section class="create-intro review-intro"><span class="eyebrow">REVIEW DETECTED ANSWERS</span><h1>${escapeHtml(state.draft.subject || "Your quiz")}</h1><p>${qs.length} numbered answers found. Confirm the option letter for each question, then save your quiz.</p></section>
+    <section class="create-intro review-intro"><span class="eyebrow">REVIEW DETECTED ANSWERS</span><h1>${escapeHtml(state.draft.exerciseName || "Your quiz")}</h1><p>${escapeHtml(state.draft.subject)} · ${qs.length} numbered answers found. Confirm the option letter for each question, then save your quiz.</p></section>
     <div class="review-list">${qs.map((q, i) => reviewQuestion(q, i)).join("")}</div>
     <div class="review-actions"><button class="button button-secondary" data-action="back-create">${icon("back", 16)} Edit source</button><button class="button button-primary" data-action="save-quiz">Save to library ${icon("arrow", 17)}</button></div>
     <p class="privacy-caption">${icon("spark", 14)} OCR may misread a letter. Tap the correct option if you need to fix it.</p>
@@ -173,7 +227,7 @@ function playView() {
     return `<button class="play-option ${cls}" data-action="answer" data-option="${oi}" ${answered ? "disabled" : ""}><span class="option-letter">${escapeHtml(option)}</span><span>Option ${escapeHtml(option)}</span>${answered && oi === q.correctIndex ? `<span class="answer-state">${icon("check", 17)}</span>` : answered && oi === selected ? `<span class="answer-state">${icon("close", 17)}</span>` : ""}</button>`;
   }).join("");
   return `<main class="shell play-shell">
-    <header class="topbar"><button class="back-link" data-action="library-from-play">${icon("back", 18)} Save & exit</button><div class="play-subject">${icon("book", 16)} ${escapeHtml(quiz.subject)}</div><span class="privacy-chip">${icon("lock", 14)} Saved</span></header>
+    <header class="topbar"><button class="back-link" data-action="library-from-play">${icon("back", 18)} Save & exit</button><div class="play-subject">${icon("book", 16)}<span>${escapeHtml(quiz.subject)} · ${escapeHtml(quiz.exerciseName || "Exercise")}</span></div><span class="privacy-chip">${icon("lock", 14)} Saved</span></header>
     <div class="quiz-progress"><div class="quiz-progress-label"><span>QUESTION ${String(index + 1).padStart(2, "0")} <span class="of-label">/ ${String(quiz.questions.length).padStart(2, "0")}</span></span><span>${percent}%</span></div><div class="progress-track"><span style="width:${percent}%"></span></div></div>
     <section class="question-stage"><div class="question-kicker">${q.topic ? `<span class="topic-tag">${escapeHtml(q.topic)}</span>` : "TAKE YOUR TIME"}<span class="question-index">${index + 1} of ${quiz.questions.length}</span></div><h1>${escapeHtml(q.question)}</h1><p class="choose-hint">${answered ? "Here's how you did." : "Choose the best answer."}</p><div class="play-options">${options}</div>
       ${answered ? `<div class="feedback ${selected === q.correctIndex ? "feedback-correct" : "feedback-wrong"}"><span class="feedback-icon">${icon(selected === q.correctIndex ? "check" : "close", 17)}</span><span><strong>${selected === q.correctIndex ? "That's right!" : "Not quite."}</strong>${selected === q.correctIndex ? " Keep building on it." : ` The correct option is ${escapeHtml(q.options[q.correctIndex])}.`}</span></div><button class="button button-primary next-button" data-action="next-question">${index === quiz.questions.length - 1 ? "See my results" : "Next question"} ${icon("arrow", 17)}</button>` : ""}
@@ -199,7 +253,7 @@ function resultView() {
   const summary = scorePercent === 100 ? "A perfect round. You know this material well." : scorePercent >= 75 ? "Strong work. A little review will make it stick." : scorePercent >= 50 ? "Good progress. Focused practice will help." : "A solid start. Review the tricky parts and try again.";
   return `<main class="shell narrow-shell result-shell">
     <header class="topbar"><button class="back-link" data-action="home">${icon("back", 18)} Library</button><a class="brand" href="#" data-action="home"><span class="brand-mark">r</span> recall</a><span class="privacy-chip">${icon("lock", 14)} Private</span></header>
-    <section class="result-hero"><div class="result-medal ${scorePercent >= 70 ? "medal-good" : ""}">${scorePercent === 100 ? icon("spark", 27) : `${scorePercent}%`}</div><span class="eyebrow">ROUND COMPLETE</span><h1>Nice work showing up.</h1><p>${escapeHtml(quiz.subject)} · ${quiz.questions.length} questions</p><div class="score-card"><div class="score-main"><strong>${correctCount}<span>/${quiz.questions.length}</span></strong><span>correct answers</span></div><div class="score-divider"></div><div class="score-stat"><span class="stat-dot stat-green"></span><strong>${correctCount}</strong><span>Correct</span></div><div class="score-stat"><span class="stat-dot stat-red"></span><strong>${wrongCount}</strong><span>To review</span></div></div><p class="result-summary">${summary}</p></section>
+    <section class="result-hero"><div class="result-medal ${scorePercent >= 70 ? "medal-good" : ""}">${scorePercent === 100 ? icon("spark", 27) : `${scorePercent}%`}</div><span class="eyebrow">ROUND COMPLETE</span><h1>Nice work showing up.</h1><p>${escapeHtml(quiz.subject)} · ${escapeHtml(quiz.exerciseName || "Exercise")} · ${quiz.questions.length} questions</p><div class="score-card"><div class="score-main"><strong>${correctCount}<span>/${quiz.questions.length}</span></strong><span>correct answers</span></div><div class="score-divider"></div><div class="score-stat"><span class="stat-dot stat-green"></span><strong>${correctCount}</strong><span>Correct</span></div><div class="score-stat"><span class="stat-dot stat-red"></span><strong>${wrongCount}</strong><span>To review</span></div></div><p class="result-summary">${summary}</p></section>
     <section class="insights-section"><div class="section-heading insight-heading"><div><span class="eyebrow">YOUR TAKEAWAYS</span><h2>What to review next</h2></div></div>
       ${weakAreas.length ? `<div class="weak-area-list">${weakAreas.map(([topic, count]) => `<div class="weak-area"><span class="weak-icon">${icon("book", 17)}</span><span><strong>${escapeHtml(topic)}</strong><small>${count} question${count === 1 ? "" : "s"} to revisit</small></span><span class="weak-count">${count}</span></div>`).join("")}</div>` : `<div class="all-correct-note">${icon("check", 18)} You got everything right. Keep it fresh with another round.</div>`}
     </section>
@@ -247,7 +301,7 @@ function bindEvents() {
         event.preventDefault();
         state.screen = "library";
         render();
-      } else if (action === "new-quiz") openCreate();
+      } else if (action === "new-quiz") openCreate(element.dataset.subject || "");
       else if (action === "source-text") switchSource("text");
       else if (action === "source-image") switchSource("image");
       else if (action === "choose-image") document.querySelector("#image-input")?.click();
@@ -264,7 +318,12 @@ function bindEvents() {
     });
   });
   const subject = root.querySelector("#subject-input");
-  subject?.addEventListener("input", () => { state.draft.subject = subject.value; });
+  subject?.addEventListener("input", () => {
+    state.draft.subject = subject.value;
+    updateExerciseSuggestions(subject.value);
+  });
+  const exercise = root.querySelector("#exercise-input");
+  exercise?.addEventListener("input", () => { state.draft.exerciseName = exercise.value; });
   const text = root.querySelector("#answer-text");
   text?.addEventListener("input", () => {
     state.draft.text = text.value;
@@ -286,16 +345,26 @@ function bindEvents() {
   });
 }
 
-function openCreate() {
-  state.draft = { subject: "", text: "", questions: [], filename: "" };
+function updateExerciseSuggestions(subject) {
+  const list = root.querySelector("#exercise-options");
+  if (list) {
+    list.innerHTML = exerciseNamesForSubject(subject)
+      .map((exercise) => `<option value="${escapeHtml(exercise)}"></option>`).join("");
+  }
+}
+
+function openCreate(subject = "") {
+  state.draft = { subject, exerciseName: "", text: "", questions: [], filename: "" };
   state.screen = "create";
   render();
 }
 
 function syncDraft() {
   const subject = root.querySelector("#subject-input");
+  const exercise = root.querySelector("#exercise-input");
   const text = root.querySelector("#answer-text");
   if (subject) state.draft.subject = subject.value;
+  if (exercise) state.draft.exerciseName = exercise.value;
   if (text) state.draft.text = text.value;
 }
 
@@ -430,6 +499,9 @@ function generateQuiz() {
     showToast("No numbered A–D answers found. Use formats like 1. B or Q2: D.");
     return;
   }
+  if (!state.draft.exerciseName.trim()) {
+    state.draft.exerciseName = nextExerciseName(state.draft.subject.trim());
+  }
   state.draft.questions = createQuestions(pairs);
   state.screen = "review";
   render();
@@ -456,9 +528,11 @@ function saveQuiz() {
     return;
   }
   const now = Date.now();
+  const subject = state.draft.subject.trim();
   const quiz = {
     id: crypto.randomUUID ? crypto.randomUUID() : `${now}-${Math.random().toString(36).slice(2)}`,
-    subject: state.draft.subject.trim(),
+    subject,
+    exerciseName: state.draft.exerciseName.trim() || nextExerciseName(subject),
     questions: questions.map((q) => ({ ...q, options: [...q.options] })),
     answers: questions.map(() => null),
     currentIndex: 0,
@@ -477,7 +551,7 @@ function saveQuiz() {
 
 function deleteQuiz(id) {
   const quiz = findQuiz(id);
-  if (!quiz || !window.confirm(`Delete "${quiz.subject}" and all its saved progress? This can't be undone.`)) return;
+  if (!quiz || !window.confirm(`Delete "${quiz.exerciseName || "Exercise"}" in "${quiz.subject}" and all its saved progress? This can't be undone.`)) return;
   state.quizzes = state.quizzes.filter((item) => item.id !== id);
   persist();
   render();
