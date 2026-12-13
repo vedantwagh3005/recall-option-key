@@ -1,0 +1,32 @@
+# Recall Option Key
+
+A private, mobile-first quiz app for answer keys that contain a question number and a correct option letter (A, B, C, or D).
+
+## Run locally
+
+```sh
+python -m http.server 8000
+```
+
+Open `http://localhost:8000`.
+
+## Answer-key formats
+
+Paste or photograph rows such as:
+
+```text
+1. B
+2) D
+Q3: A
+Question 4 - C
+```
+
+The parser extracts numbered A–D pairs, including compact rows like `1B, 2D`; unrelated text and option letters outside a numbered pair are ignored. OCR limits recognized characters to digits, A–D, and common separators, then presents its text for correction. The review screen also lets you change the correct option before saving.
+
+Because this answer-key format contains only correct letters, practice asks which A–D option is correct for each question number. This copy does not extract question text or generate AI distractors.
+
+## Privacy and offline use
+
+There is no account, backend, or AI service. Quiz data and progress stay in this browser's local storage. Photos are processed in the browser and are not saved or uploaded. On first image scan, the app downloads the Tesseract.js OCR engine and English language data; OCR then runs locally. The app shell is cached for offline use after the first visit to its HTTPS install page.
+
+On Android, open the HTTPS app address in Chrome and choose **Install app** / **Add to Home screen**. No app-store listing is needed.
