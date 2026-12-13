@@ -181,7 +181,7 @@ function createView() {
       <p class="field-hint">Leave blank to create the next numbered exercise automatically.</p>
       <div class="input-divider"><span>ADD YOUR ANSWER KEY</span></div>
       <div class="source-tabs"><button class="source-tab active" data-action="source-text">${icon("file", 16)} Paste text</button><button class="source-tab" data-action="source-image">${icon("image", 16)} Upload a photo</button></div>
-      <div class="source-panel" id="text-panel"><label class="field-label" for="answer-text">Question numbers and correct options</label><textarea id="answer-text" class="answer-textarea" placeholder="Exercise 1\\n1.(a)  2.(b)  3.(c)">${escapeHtml(state.draft.text)}</textarea><div class="textarea-hint"><span>Only question numbers and A, B, C, or D are used; letters may be in parentheses.</span><span class="char-count">${state.draft.text.length} chars</span></div></div>
+      <div class="source-panel" id="text-panel"><label class="field-label" for="answer-text">Recognized answers · one per line</label><textarea id="answer-text" class="answer-textarea" placeholder="Exercise 1\\n1.(a)  2.(b)  3.(c)">${escapeHtml(state.draft.text)}</textarea><div class="textarea-hint"><span>Only numbered A–D answers are kept; OCR results are sorted one per line.</span><span class="char-count">${state.draft.text.length} chars</span></div></div>
       <div class="source-panel image-panel hidden" id="image-panel"><input class="visually-hidden" type="file" id="image-input" accept="image/*" /><button class="upload-zone" id="upload-zone" data-action="choose-image"><span class="upload-icon">${icon("upload", 21)}</span><strong>Choose a photo or scan</strong><span>JPG, PNG or WebP · processed in your browser</span><span class="file-picked" id="file-picked">${escapeHtml(state.draft.filename)}</span></button><div class="privacy-note">${icon("lock", 15)} <span>Your image stays on this device. OCR is limited to question numbers and A–D labels; the OCR engine is downloaded when needed.</span></div><div class="ocr-status" id="ocr-status" aria-live="polite"></div></div>
       <div class="demo-note">${icon("spark", 16)} <span><strong>Focused answer-key mode.</strong> Local OCR and parsing extract question numbers with the correct option letter (A–D). Review the detected answers before saving. This copy tests the A–D labels; it does not include question text or AI-generated distractors.</span></div>
       <button class="button button-primary full-button" data-action="generate">${icon("spark", 17)} Build my quiz ${icon("arrow", 17)}</button>
@@ -267,16 +267,22 @@ function resultView() {
 
 function parseAnswerKey(raw) {
   const pattern = /(?:^|[\s,;|])(?:QUESTION\s*|Q\s*)?(\d{1,4})\s*[.):|,-]?\s*\(?\s*([A-D])\s*\)?(?=$|[\s,;|])/gi;
-  const pairs = [];
+  const pairsByNumber = new Map();
   for (const line of raw.toUpperCase().split(/\r?\n/)) {
     let match;
     while ((match = pattern.exec(line)) !== null) {
       const number = Number(match[1]);
-      if (number > 0) pairs.push({ number: String(number), option: match[2] });
+      if (number > 0 && !pairsByNumber.has(number)) {
+        pairsByNumber.set(number, { number: String(number), option: match[2] });
+      }
     }
     pattern.lastIndex = 0;
   }
-  return pairs;
+  return [...pairsByNumber.values()].sort((a, b) => Number(a.number) - Number(b.number));
+}
+
+function formatAnswerKey(pairs) {
+  return pairs.map(({ number, option }) => `${number}. ${option}`).join("\n");
 }
 
 function exerciseNameFromAnswerKey(raw) {
@@ -403,12 +409,12 @@ async function handleImage(event) {
     });
     const result = await worker.recognize(image);
     const extractedText = result.data.text.toUpperCase().trim();
+    const pairs = parseAnswerKey(extractedText);
     switchSource("text");
-    state.draft.text = extractedText;
+    state.draft.text = pairs.length ? formatAnswerKey(pairs) : extractedText;
     render();
-    const detected = parseAnswerKey(extractedText).length;
-    showToast(detected
-      ? `Read ${detected} numbered answer${detected === 1 ? "" : "s"}. Check and edit the text below.`
+    showToast(pairs.length
+      ? `Read ${pairs.length} numbered answer${pairs.length === 1 ? "" : "s"}. Extra text was filtered out; review and edit below.`
       : "No number-and-letter pairs found. Try a clearer photo or paste the key.");
   } catch (error) {
     console.error("Local OCR failed:", error);

@@ -28,7 +28,7 @@ Q3: A
 Question 4 - C
 ```
 
-The parser extracts numbered A–D pairs, including letters in parentheses, compact rows like `1B, 2D`, and an `Exercise 1` heading. The heading pre-fills the exercise/subfolder name; enter the subject separately. Unrelated text and option letters outside a numbered pair are ignored. OCR limits recognized characters to digits, A–D, and common separators, then presents its text for correction. The review screen also lets you change the correct option before saving.
+The parser extracts numbered A–D pairs, including letters in parentheses, compact rows like `1B, 2D`, and an `Exercise 1` heading. The heading pre-fills the exercise/subfolder name; enter the subject separately. Unrelated text and option letters outside a numbered pair are ignored. OCR limits recognized characters to digits, A–D, and common separators, then filters out other text, removes duplicate question numbers, and sorts the results one per line for correction. The review screen also lets you change the correct option before saving.
 
 Because this answer-key format contains only correct letters, practice asks which A–D option is correct for each question number. This copy does not extract question text or generate AI distractors.
 
