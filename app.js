@@ -539,12 +539,6 @@ function saveQuiz() {
     state.activeQuizId = quiz.id;
     state.screen = "library";
     render();
-
-    if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-      navigator.serviceWorker.register("./service-worker.js").catch((error) => {
-        console.warn("Offline app caching is unavailable:", error);
-      });
-    }
     showToast("Quiz saved to your library.");
   } else state.quizzes.pop();
 }
@@ -603,3 +597,9 @@ function nextQuestion() {
 }
 
 render();
+
+if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+  navigator.serviceWorker.register("./service-worker.js").catch((error) => {
+    console.warn("Offline app caching is unavailable:", error);
+  });
+}
