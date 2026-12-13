@@ -181,7 +181,7 @@ function createView() {
       <p class="field-hint">Leave blank to create the next numbered exercise automatically.</p>
       <div class="input-divider"><span>ADD YOUR ANSWER KEY</span></div>
       <div class="source-tabs"><button class="source-tab active" data-action="source-text">${icon("file", 16)} Paste text</button><button class="source-tab" data-action="source-image">${icon("image", 16)} Upload a photo</button></div>
-      <div class="source-panel" id="text-panel"><label class="field-label" for="answer-text">Question numbers and correct options</label><textarea id="answer-text" class="answer-textarea" placeholder="Enter one number and its correct option per line:\\n\\n1. B\\n2) D\\nQ3: A\\nQuestion 4 - C\\n\\nYou can also paste rows like: 1 B, 2 D">${escapeHtml(state.draft.text)}</textarea><div class="textarea-hint"><span>Only question numbers and A, B, C, or D are used; other text is ignored.</span><span class="char-count">${state.draft.text.length} chars</span></div></div>
+      <div class="source-panel" id="text-panel"><label class="field-label" for="answer-text">Question numbers and correct options</label><textarea id="answer-text" class="answer-textarea" placeholder="Exercise 1\\n1.(a)  2.(b)  3.(c)">${escapeHtml(state.draft.text)}</textarea><div class="textarea-hint"><span>Only question numbers and A, B, C, or D are used; letters may be in parentheses.</span><span class="char-count">${state.draft.text.length} chars</span></div></div>
       <div class="source-panel image-panel hidden" id="image-panel"><input class="visually-hidden" type="file" id="image-input" accept="image/*" /><button class="upload-zone" id="upload-zone" data-action="choose-image"><span class="upload-icon">${icon("upload", 21)}</span><strong>Choose a photo or scan</strong><span>JPG, PNG or WebP · processed in your browser</span><span class="file-picked" id="file-picked">${escapeHtml(state.draft.filename)}</span></button><div class="privacy-note">${icon("lock", 15)} <span>Your image stays on this device. OCR is limited to question numbers and A–D labels; the OCR engine is downloaded when needed.</span></div><div class="ocr-status" id="ocr-status" aria-live="polite"></div></div>
       <div class="demo-note">${icon("spark", 16)} <span><strong>Focused answer-key mode.</strong> Local OCR and parsing extract question numbers with the correct option letter (A–D). Review the detected answers before saving. This copy tests the A–D labels; it does not include question text or AI-generated distractors.</span></div>
       <button class="button button-primary full-button" data-action="generate">${icon("spark", 17)} Build my quiz ${icon("arrow", 17)}</button>
@@ -277,6 +277,11 @@ function parseAnswerKey(raw) {
     pattern.lastIndex = 0;
   }
   return pairs;
+}
+
+function exerciseNameFromAnswerKey(raw) {
+  const match = raw.match(/^\s*EXERCISE\s+(\d+)\b/im);
+  return match ? `Exercise ${match[1]}` : "";
 }
 
 function createQuestions(pairs) {
@@ -500,7 +505,8 @@ function generateQuiz() {
     return;
   }
   if (!state.draft.exerciseName.trim()) {
-    state.draft.exerciseName = nextExerciseName(state.draft.subject.trim());
+    state.draft.exerciseName = exerciseNameFromAnswerKey(state.draft.text)
+      || nextExerciseName(state.draft.subject.trim());
   }
   state.draft.questions = createQuestions(pairs);
   state.screen = "review";
