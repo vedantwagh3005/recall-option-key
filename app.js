@@ -5,6 +5,7 @@ const state = {
   quizzes: loadQuizzes(),
   screen: "library",
   draft: { subject: "", topic: "", book: "", exerciseName: "", text: "", questions: [], filename: "" },
+  editingQuizId: null,
   toast: "",
   toastTimer: null,
 };
@@ -68,6 +69,7 @@ function icon(name, size = 20) {
     close: '<path d="m18 6-12 12M6 6l12 12"/>',
     image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/>',
     refresh: '<path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6l2 6M4 12l2 6a7 7 0 0 0 12.4-3"/>',
+    edit: '<path d="m16 4 4 4M4 20l4-.8L19 8a2.1 2.1 0 0 0-3-3L5 16l-1 4Z"/>',
   };
   return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || ""}</svg>`;
 }
@@ -199,7 +201,7 @@ function quizCard(quiz) {
   const finished = answered === quiz.questions.length;
   const score = quiz.bestScore === null ? "" : `<span class="best-score">${icon("check", 13)} Best ${quiz.bestScore}/${quiz.questions.length}</span>`;
   return `<article class="quiz-card">
-    <div class="card-top"><span class="subject-icon">${icon("book", 19)}</span><button class="icon-button delete-quiz" title="Delete ${escapeHtml(folderPathForQuiz(quiz))}" aria-label="Delete ${escapeHtml(folderPathForQuiz(quiz))}" data-action="delete-quiz" data-id="${quiz.id}">${icon("trash", 17)}</button></div>
+    <div class="card-top"><span class="subject-icon">${icon("book", 19)}</span><div class="card-actions"><button class="icon-button edit-quiz" title="Edit ${escapeHtml(folderPathForQuiz(quiz))}" aria-label="Edit ${escapeHtml(folderPathForQuiz(quiz))}" data-action="edit-quiz" data-id="${quiz.id}">${icon("edit", 17)}</button><button class="icon-button delete-quiz" title="Delete ${escapeHtml(folderPathForQuiz(quiz))}" aria-label="Delete ${escapeHtml(folderPathForQuiz(quiz))}" data-action="delete-quiz" data-id="${quiz.id}">${icon("trash", 17)}</button></div></div>
     <h3>${escapeHtml(quiz.exerciseName || "Exercise")}</h3><div class="card-meta"><span>${quiz.questions.length} questions</span><span class="meta-dot"></span><span>${formatDate(quiz.updatedAt)}</span></div>
     <div class="progress-label"><span>${finished ? "Completed" : answered ? "In progress" : "Not started"}</span><span>${percent}%</span></div><div class="progress-track"><span style="width:${percent}%"></span></div>
     <div class="card-bottom">${score}<button class="text-button" data-action="${finished ? "play-again" : "resume"}" data-id="${quiz.id}">${finished ? "Practice again" : answered ? "Continue" : "Start quiz"} ${icon("arrow", 15)}</button></div>
@@ -239,13 +241,16 @@ function createView() {
 
 function reviewView() {
   const qs = state.draft.questions;
+  const isEditing = Boolean(state.editingQuizId);
   return `<main class="shell narrow-shell">
-    <header class="topbar"><button class="back-link" data-action="back-create">${icon("back", 18)} Edit source</button><a class="brand" href="#" data-action="home"><span class="brand-mark">r</span> recall</a><span class="privacy-chip">${icon("lock", 14)} Private</span></header>
+    <header class="topbar"><button class="back-link" data-action="${isEditing ? "cancel-edit" : "back-create"}">${icon("back", 18)} ${isEditing ? "Cancel editing" : "Edit source"}</button><a class="brand" href="#" data-action="home"><span class="brand-mark">r</span> recall</a><span class="privacy-chip">${icon("lock", 14)} Private</span></header>
     <div class="step-indicator"><span class="step-done"></span><span class="step-active"></span><span></span></div>
-    <section class="create-intro review-intro"><span class="eyebrow">REVIEW DETECTED ANSWERS</span><h1>${escapeHtml(state.draft.exerciseName || "Your quiz")}</h1><p>${escapeHtml(state.draft.subject)} · ${qs.length} numbered answers found. Confirm the option letter for each question, then save your quiz.</p></section>
+    <section class="create-intro review-intro"><span class="eyebrow">${isEditing ? "EDIT SAVED ANSWERS" : "REVIEW DETECTED ANSWERS"}</span><h1>${escapeHtml(state.draft.exerciseName || "Your quiz")}</h1><p>${isEditing
+      ? `${escapeHtml(state.draft.subject)} · Change incorrect options below. Your saved selections stay; the previous best score resets when you save.`
+      : `${escapeHtml(state.draft.subject)} · ${qs.length} numbered answers found. Confirm the option letter for each question, then save your quiz.`}</p></section>
     <div class="review-list">${qs.map((q, i) => reviewQuestion(q, i)).join("")}</div>
-    <div class="review-actions"><button class="button button-secondary" data-action="back-create">${icon("back", 16)} Edit source</button><button class="button button-primary" data-action="save-quiz">Save to library ${icon("arrow", 17)}</button></div>
-    <p class="privacy-caption">${icon("spark", 14)} OCR may misread a letter. Tap the correct option if you need to fix it.</p>
+    <div class="review-actions"><button class="button button-secondary" data-action="${isEditing ? "cancel-edit" : "back-create"}">${icon("back", 16)} ${isEditing ? "Cancel" : "Edit source"}</button><button class="button button-primary" data-action="save-quiz">${isEditing ? "Save changes" : "Save to library"} ${icon("arrow", 17)}</button></div>
+    <p class="privacy-caption">${icon("spark", 14)} ${isEditing ? "Your quiz progress is kept. Review the saved answers after updating the key." : "OCR may misread a letter. Tap the correct option if you need to fix it."}</p>
   </main>`;
 }
 
@@ -401,12 +406,43 @@ function findQuiz(id) {
   return state.quizzes.find((quiz) => quiz.id === id);
 }
 
+function editSavedQuiz(id) {
+  const quiz = findQuiz(id);
+  if (!quiz) return;
+  state.editingQuizId = quiz.id;
+  state.draft = {
+    subject: quiz.subject,
+    topic: quiz.topic || "",
+    book: quiz.book || "",
+    exerciseName: quiz.exerciseName || "",
+    text: formatAnswerKey(quiz.questions.map((question) => ({
+      number: question.number,
+      option: question.options[question.correctIndex],
+    }))),
+    questions: quiz.questions.map((question, originalIndex) => ({
+      ...question,
+      options: [...question.options],
+      originalIndex,
+    })),
+    filename: "",
+  };
+  state.screen = "review";
+  render();
+}
+
+function cancelSavedQuizEdit() {
+  state.editingQuizId = null;
+  state.screen = "library";
+  render();
+}
+
 function bindEvents() {
   root.querySelectorAll("[data-action]").forEach((element) => {
     element.addEventListener("click", (event) => {
       const action = element.dataset.action;
       if (action === "home") {
         event.preventDefault();
+        state.editingQuizId = null;
         state.screen = "library";
         render();
       } else if (action === "new-quiz") openCreate(
@@ -420,6 +456,8 @@ function bindEvents() {
       else if (action === "generate") generateQuiz();
       else if (action === "back-create") { syncDraft(); state.screen = "create"; render(); }
       else if (action === "save-quiz") saveQuiz();
+      else if (action === "edit-quiz") editSavedQuiz(element.dataset.id);
+      else if (action === "cancel-edit") cancelSavedQuizEdit();
       else if (action === "remove-question") removeQuestion(Number(element.dataset.index));
       else if (action === "delete-quiz") deleteQuiz(element.dataset.id);
       else if (action === "resume" || action === "play-again") startQuiz(element.dataset.id, action === "play-again");
@@ -498,6 +536,7 @@ function updateFolderSuggestions() {
 }
 
 function openCreate(subject = "", topic = "", book = "") {
+  state.editingQuizId = null;
   state.draft = { subject, topic, book, exerciseName: "", text: "", questions: [], filename: "" };
   state.screen = "create";
   render();
@@ -834,6 +873,43 @@ function saveQuiz() {
     return;
   }
   const now = Date.now();
+  if (state.editingQuizId) {
+    const quiz = findQuiz(state.editingQuizId);
+    if (!quiz) {
+      state.editingQuizId = null;
+      state.screen = "library";
+      showToast("This quiz is no longer available to edit.");
+      return;
+    }
+    const previous = {
+      questions: quiz.questions,
+      answers: quiz.answers,
+      currentIndex: quiz.currentIndex,
+      bestScore: quiz.bestScore,
+      updatedAt: quiz.updatedAt,
+    };
+    quiz.questions = questions.map(({ originalIndex, ...question }) => ({
+      ...question,
+      options: [...question.options],
+    }));
+    quiz.answers = questions.map((question) => Number.isInteger(question.originalIndex)
+      ? quiz.answers[question.originalIndex] ?? null
+      : null);
+    const firstUnanswered = quiz.answers.findIndex((answer) => answer === null);
+    quiz.currentIndex = firstUnanswered >= 0 ? firstUnanswered : Math.max(0, quiz.answers.length - 1);
+    quiz.bestScore = null;
+    quiz.updatedAt = now;
+    if (persist()) {
+      state.editingQuizId = null;
+      state.screen = "library";
+      render();
+      showToast("Changes saved. Your answered choices were kept; best score reset.");
+    } else {
+      Object.assign(quiz, previous);
+      render();
+    }
+    return;
+  }
   const subject = state.draft.subject.trim();
   const topic = state.draft.topic.trim();
   const book = state.draft.book.trim();

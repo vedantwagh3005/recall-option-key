@@ -88,6 +88,8 @@ On Android, open the HTTPS app address in Chrome and choose **Install app** / **
 
 Each saved quiz is filed in a hierarchy: **Subject → Topic → Book → Exercise**. Subject is required; topic and book are optional. Type a new folder name or choose an existing suggestion. If the exercise name is blank, the app assigns the next exercise number within that subject/topic/book path. The library displays collapsible topic and book folders; legacy quizzes without topic or book remain under **No topic / No book**. New quizzes added from a book folder inherit that folder path.
 
+Use the edit icon on a saved quiz to correct recognized answers later. Editing keeps your saved answer choices and progress, but clears the previous best score because the answer key may have changed.
+
 ## Install
 
 Open [Recall Option Key](https://vedantwagh3005.github.io/recall-option-key/) on your phone. In Chrome, open the browser menu and tap **Install app** or **Add to Home screen**. After the first visit, the app shell works offline; OCR needs an internet connection.
