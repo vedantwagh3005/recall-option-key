@@ -71,6 +71,20 @@ export function mergeAnswerCandidates(candidates) {
     .sort((a, b) => Number(a.number) - Number(b.number));
 }
 
+export function missingQuestionNumbers(pairs) {
+  const numbers = [...new Set(pairs
+    .map((pair) => Number(pair.number))
+    .filter((number) => Number.isInteger(number) && number > 0))]
+    .sort((a, b) => a - b);
+  if (numbers.length < 2) return [];
+  const found = new Set(numbers);
+  const missing = [];
+  for (let number = numbers[0] + 1; number < numbers[numbers.length - 1]; number += 1) {
+    if (!found.has(number)) missing.push(String(number));
+  }
+  return missing;
+}
+
 export function formatAnswerKey(pairs) {
   return pairs.map(({ number, option }) => `${number}. ${option}`).join("\n");
 }

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseOcrAnswerKey } from "./ocr-utils.mjs";
+import { missingQuestionNumbers, parseOcrAnswerKey } from "./ocr-utils.mjs";
 
 test("parses numbered answers from compact and one-per-line layouts", () => {
   assert.deepEqual(
@@ -28,4 +28,13 @@ test("corrects B commonly recognized as 3 or 5 in parentheses", () => {
       { number: "2", option: "B" },
     ],
   );
+});
+
+test("finds missing question numbers only between recognized answers", () => {
+  assert.deepEqual(
+    missingQuestionNumbers([{ number: "1" }, { number: "2" }, { number: "4" }, { number: "6" }]),
+    ["3", "5"],
+  );
+  assert.deepEqual(missingQuestionNumbers([{ number: "2" }, { number: "3" }]), []);
+  assert.deepEqual(missingQuestionNumbers([]), []);
 });

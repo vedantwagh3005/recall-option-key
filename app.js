@@ -1,4 +1,10 @@
-import { formatAnswerKey, mergeAnswerCandidates, parseAnswerKey, parseOcrAnswerKey } from "./ocr-utils.mjs";
+import {
+  formatAnswerKey,
+  mergeAnswerCandidates,
+  missingQuestionNumbers,
+  parseAnswerKey,
+  parseOcrAnswerKey,
+} from "./ocr-utils.mjs";
 
 const STORAGE_KEY = "recall.option-key.quizzes.v1";
 const root = document.querySelector("#app");
@@ -581,7 +587,29 @@ async function handleImage(event) {
         fallback: refinement.fallback || false,
       });
     }
-    const pairs = mergeAnswerCandidates([bestOrientation, ...refinementCandidates]);
+    const candidates = [bestOrientation, ...refinementCandidates];
+    const firstPassPairs = mergeAnswerCandidates(candidates);
+    const missingNumbers = missingQuestionNumbers(firstPassPairs);
+    let pairs = firstPassPairs;
+    if (missingNumbers.length) {
+      if (status) status.innerHTML = `<span class="spinner"></span> Retrying OCR for missed question numbers…`;
+      const retryImage = await prepareOcrImage(file, bestOrientation.rotation, 4);
+      const retryCandidates = [];
+      for (const [pageSegMode, priority] of [["11", 4], ["6", 3]]) {
+        await worker.setParameters({ tessedit_pageseg_mode: pageSegMode });
+        const result = await worker.recognize(retryImage);
+        retryCandidates.push({
+          pairs: parseOcrAnswerKey(result.data.text),
+          confidence: result.data.confidence || 0,
+          priority,
+        });
+      }
+      const missedSet = new Set(missingNumbers);
+      const recoveredPairs = mergeAnswerCandidates(retryCandidates)
+        .filter((pair) => missedSet.has(pair.number));
+      pairs = [...firstPassPairs, ...recoveredPairs]
+        .sort((a, b) => Number(a.number) - Number(b.number));
+    }
     await worker.setParameters({
       tessedit_pageseg_mode: "6",
       tessedit_char_whitelist: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 ",
