@@ -4,7 +4,7 @@ const root = document.querySelector("#app");
 const state = {
   quizzes: loadQuizzes(),
   screen: "library",
-  draft: { subject: "", exerciseName: "", text: "", questions: [], filename: "" },
+  draft: { subject: "", topic: "", book: "", exerciseName: "", text: "", questions: [], filename: "" },
   toast: "",
   toastTimer: null,
 };
@@ -18,15 +18,18 @@ function loadQuizzes() {
       const subject = typeof quiz.subject === "string" && quiz.subject.trim()
         ? quiz.subject.trim()
         : "Unsorted";
-      const previousNumber = nextExerciseNumbers.get(subject) || 0;
+      const topic = typeof quiz.topic === "string" ? quiz.topic.trim() : "";
+      const book = typeof quiz.book === "string" ? quiz.book.trim() : "";
+      const scope = folderScopeKey(subject, topic, book);
+      const previousNumber = nextExerciseNumbers.get(scope) || 0;
       const exerciseName = typeof quiz.exerciseName === "string" && quiz.exerciseName.trim()
         ? quiz.exerciseName.trim()
         : `Exercise ${previousNumber + 1}`;
       const numberedExercise = /^Exercise\s+(\d+)$/i.exec(exerciseName);
-      nextExerciseNumbers.set(subject, numberedExercise
+      nextExerciseNumbers.set(scope, numberedExercise
         ? Math.max(previousNumber, Number(numberedExercise[1]))
         : previousNumber + 1);
-      return { ...quiz, subject, exerciseName };
+      return { ...quiz, subject, topic, book, exerciseName };
     });
   } catch {
     return [];
@@ -83,6 +86,10 @@ function formatDate(timestamp) {
   return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" }).format(new Date(timestamp));
 }
 
+function folderPathForQuiz(quiz) {
+  return [quiz.subject, quiz.topic, quiz.book, quiz.exerciseName || "Exercise"].filter(Boolean).join(" / ");
+}
+
 function progressFor(quiz) {
   return quiz.answers.filter((answer) => answer !== null).length;
 }
@@ -92,16 +99,24 @@ function subjectNames() {
     .sort((a, b) => a.localeCompare(b));
 }
 
-function exerciseNamesForSubject(subject) {
-  return [...new Set(state.quizzes
-    .filter((quiz) => quiz.subject === subject)
-    .map((quiz) => quiz.exerciseName)
-    .filter(Boolean))];
+function folderScopeKey(subject, topic = "", book = "") {
+  return JSON.stringify([subject, topic, book].map((value) => value.trim().toLocaleLowerCase()));
 }
 
-function nextExerciseName(subject) {
+function folderNamesForPath(field, subject, topic = "", book = "") {
+  return [...new Set(state.quizzes
+    .filter((quiz) => quiz.subject === subject
+      && (field === "topic" || quiz.topic === topic)
+      && (field !== "book" || quiz.topic === topic)
+      && (field !== "exerciseName" || (quiz.topic === topic && quiz.book === book)))
+    .map((quiz) => quiz[field])
+    .filter(Boolean))].sort((a, b) => a.localeCompare(b));
+}
+
+function nextExerciseName(subject, topic = "", book = "") {
+  const scope = folderScopeKey(subject, topic, book);
   const highestNumber = state.quizzes.reduce((highest, quiz) => {
-    if (quiz.subject !== subject) return highest;
+    if (folderScopeKey(quiz.subject, quiz.topic || "", quiz.book || "") !== scope) return highest;
     const match = /^Exercise\s+(\d+)$/i.exec(quiz.exerciseName || "");
     return match ? Math.max(highest, Number(match[1])) : highest;
   }, 0);
@@ -125,14 +140,42 @@ function libraryView() {
     if (!bySubject.has(quiz.subject)) bySubject.set(quiz.subject, []);
     bySubject.get(quiz.subject).push(quiz);
   }
-  const subjectFolders = [...bySubject.entries()].map(([subject, exercises]) => `
+  const subjectFolders = [...bySubject.entries()].map(([subject, subjectQuizzes]) => {
+    const byTopic = new Map();
+    for (const quiz of subjectQuizzes) {
+      const topic = quiz.topic || "";
+      if (!byTopic.has(topic)) byTopic.set(topic, []);
+      byTopic.get(topic).push(quiz);
+    }
+    const topicFolders = [...byTopic.entries()].map(([topic, topicQuizzes]) => {
+      const byBook = new Map();
+      for (const quiz of topicQuizzes) {
+        const book = quiz.book || "";
+        if (!byBook.has(book)) byBook.set(book, []);
+        byBook.get(book).push(quiz);
+      }
+      const bookFolders = [...byBook.entries()].map(([book, bookQuizzes]) => `
+        <details class="book-folder" open>
+          <summary><span>${book ? `Book: ${escapeHtml(book)}` : "No book"}</span><small>${bookQuizzes.length} exercise${bookQuizzes.length === 1 ? "" : "s"}</small></summary>
+          <header class="book-folder-heading"><span>${bookQuizzes.length} saved exercise${bookQuizzes.length === 1 ? "" : "s"}</span>
+            <button class="button button-secondary subject-add-button" data-action="new-quiz" data-subject="${escapeHtml(subject)}" data-topic="${escapeHtml(topic)}" data-book="${escapeHtml(book)}">${icon("plus", 15)} Add exercise</button>
+          </header>
+          <div class="quiz-grid">${bookQuizzes.map(quizCard).join("")}</div>
+        </details>`).join("");
+      return `<details class="topic-folder" open>
+        <summary><span>${topic ? `Topic: ${escapeHtml(topic)}` : "No topic"}</span><small>${topicQuizzes.length} exercise${topicQuizzes.length === 1 ? "" : "s"}</small></summary>
+        <div class="folder-children">${bookFolders}</div>
+      </details>`;
+    }).join("");
+    return `
     <section class="subject-folder">
       <header class="subject-folder-heading">
-        <div class="subject-folder-title"><span class="subject-icon">${icon("book", 19)}</span><div><h3>${escapeHtml(subject)}</h3><span>${exercises.length} exercise${exercises.length === 1 ? "" : "s"}</span></div></div>
-        <button class="button button-secondary subject-add-button" data-action="new-quiz" data-subject="${escapeHtml(subject)}">${icon("plus", 15)} Add exercise</button>
+        <div class="subject-folder-title"><span class="subject-icon">${icon("book", 19)}</span><div><h3>${escapeHtml(subject)}</h3><span>${subjectQuizzes.length} exercise${subjectQuizzes.length === 1 ? "" : "s"}</span></div></div>
+        <button class="button button-secondary subject-add-button" data-action="new-quiz" data-subject="${escapeHtml(subject)}">${icon("plus", 15)} Add to subject</button>
       </header>
-      <div class="quiz-grid">${exercises.map(quizCard).join("")}</div>
-    </section>`).join("");
+      <div class="folder-tree">${topicFolders}</div>
+    </section>`;
+  }).join("");
   return `<main class="shell">
     <header class="topbar"><a class="brand" href="#" data-action="home"><span class="brand-mark">r</span> recall · option key</a><span class="privacy-chip">${icon("lock", 14)} Saved on this device</span></header>
     <section class="hero">
@@ -156,7 +199,7 @@ function quizCard(quiz) {
   const finished = answered === quiz.questions.length;
   const score = quiz.bestScore === null ? "" : `<span class="best-score">${icon("check", 13)} Best ${quiz.bestScore}/${quiz.questions.length}</span>`;
   return `<article class="quiz-card">
-    <div class="card-top"><span class="subject-icon">${icon("book", 19)}</span><button class="icon-button delete-quiz" title="Delete ${escapeHtml(quiz.exerciseName)} in ${escapeHtml(quiz.subject)}" aria-label="Delete ${escapeHtml(quiz.exerciseName)} in ${escapeHtml(quiz.subject)}" data-action="delete-quiz" data-id="${quiz.id}">${icon("trash", 17)}</button></div>
+    <div class="card-top"><span class="subject-icon">${icon("book", 19)}</span><button class="icon-button delete-quiz" title="Delete ${escapeHtml(folderPathForQuiz(quiz))}" aria-label="Delete ${escapeHtml(folderPathForQuiz(quiz))}" data-action="delete-quiz" data-id="${quiz.id}">${icon("trash", 17)}</button></div>
     <h3>${escapeHtml(quiz.exerciseName || "Exercise")}</h3><div class="card-meta"><span>${quiz.questions.length} questions</span><span class="meta-dot"></span><span>${formatDate(quiz.updatedAt)}</span></div>
     <div class="progress-label"><span>${finished ? "Completed" : answered ? "In progress" : "Not started"}</span><span>${percent}%</span></div><div class="progress-track"><span style="width:${percent}%"></span></div>
     <div class="card-bottom">${score}<button class="text-button" data-action="${finished ? "play-again" : "resume"}" data-id="${quiz.id}">${finished ? "Practice again" : answered ? "Continue" : "Start quiz"} ${icon("arrow", 15)}</button></div>
@@ -169,20 +212,24 @@ function emptyLibrary() {
 
 function createView() {
   const subjects = subjectNames();
-  const exercises = exerciseNamesForSubject(state.draft.subject);
+  const topics = folderNamesForPath("topic", state.draft.subject);
+  const books = folderNamesForPath("book", state.draft.subject, state.draft.topic);
+  const exercises = folderNamesForPath("exerciseName", state.draft.subject, state.draft.topic, state.draft.book);
   return `<main class="shell narrow-shell">
     <header class="topbar"><button class="back-link" data-action="home">${icon("back", 18)} Library</button><a class="brand" href="#" data-action="home"><span class="brand-mark">r</span> recall</a><span class="privacy-chip">${icon("lock", 14)} Private</span></header>
     <div class="step-indicator"><span class="step-active"></span><span></span><span></span></div>
-    <section class="create-intro"><span class="eyebrow">NEW STUDY SET</span><h1>Make it yours.</h1><p>Add a subject and an answer key. We’ll extract question numbers and their correct option letters (A–D) for you to review.</p></section>
+    <section class="create-intro"><span class="eyebrow">NEW STUDY SET</span><h1>Make it yours.</h1><p>Organize each exercise under a subject, topic, and book. Then add an answer key for the exercise number.</p></section>
     <div class="form-card">
       <label class="field-label" for="subject-input">Subject folder</label><input id="subject-input" class="text-input" list="subject-options" maxlength="60" placeholder="e.g. Biology" value="${escapeHtml(state.draft.subject)}" /><datalist id="subject-options">${subjects.map((subject) => `<option value="${escapeHtml(subject)}"></option>`).join("")}</datalist>
       <p class="field-hint">Reuse a subject to keep its exercises together, or enter a new subject.</p>
-      <label class="field-label exercise-label" for="exercise-input">Exercise / subfolder <span class="optional-label">Optional</span></label><input id="exercise-input" class="text-input" list="exercise-options" maxlength="60" placeholder="e.g. Exercise 1" value="${escapeHtml(state.draft.exerciseName)}" /><datalist id="exercise-options">${exercises.map((exercise) => `<option value="${escapeHtml(exercise)}"></option>`).join("")}</datalist>
-      <p class="field-hint">Leave blank to create the next numbered exercise automatically.</p>
+      <label class="field-label exercise-label" for="topic-input">Topic / subfolder <span class="optional-label">Optional</span></label><input id="topic-input" class="text-input" list="topic-options" maxlength="60" placeholder="e.g. Algebra" value="${escapeHtml(state.draft.topic)}" /><datalist id="topic-options">${topics.map((topic) => `<option value="${escapeHtml(topic)}"></option>`).join("")}</datalist>
+      <label class="field-label exercise-label" for="book-input">Book <span class="optional-label">Optional</span></label><input id="book-input" class="text-input" list="book-options" maxlength="80" placeholder="e.g. Biology, Grade 10" value="${escapeHtml(state.draft.book)}" /><datalist id="book-options">${books.map((book) => `<option value="${escapeHtml(book)}"></option>`).join("")}</datalist>
+      <label class="field-label exercise-label" for="exercise-input">Exercise no. / name <span class="optional-label">Optional</span></label><input id="exercise-input" class="text-input" list="exercise-options" maxlength="60" placeholder="e.g. Exercise 1" value="${escapeHtml(state.draft.exerciseName)}" /><datalist id="exercise-options">${exercises.map((exercise) => `<option value="${escapeHtml(exercise)}"></option>`).join("")}</datalist>
+      <p class="field-hint">Leave the exercise blank to number it automatically inside this subject, topic, and book.</p>
       <div class="input-divider"><span>ADD YOUR ANSWER KEY</span></div>
       <div class="source-tabs"><button class="source-tab active" data-action="source-text">${icon("file", 16)} Paste text</button><button class="source-tab" data-action="source-image">${icon("image", 16)} Upload a photo</button></div>
       <div class="source-panel" id="text-panel"><label class="field-label" for="answer-text">Recognized answers · one per line</label><textarea id="answer-text" class="answer-textarea" placeholder="Exercise 1\\n1.(a)  2.(b)  3.(c)">${escapeHtml(state.draft.text)}</textarea><div class="textarea-hint"><span>Only numbered A–D answers are kept; OCR results are sorted one per line.</span><span class="char-count">${state.draft.text.length} chars</span></div></div>
-      <div class="source-panel image-panel hidden" id="image-panel"><input class="visually-hidden" type="file" id="image-input" accept="image/*" /><button class="upload-zone" id="upload-zone" data-action="choose-image"><span class="upload-icon">${icon("upload", 21)}</span><strong>Choose a photo or scan</strong><span>JPG, PNG or WebP · processed in your browser</span><span class="file-picked" id="file-picked">${escapeHtml(state.draft.filename)}</span></button><div class="privacy-note">${icon("lock", 15)} <span>Your image stays on this device. OCR is limited to question numbers and A–D labels; the OCR engine is downloaded when needed.</span></div><div class="ocr-status" id="ocr-status" aria-live="polite"></div></div>
+      <div class="source-panel image-panel hidden" id="image-panel"><input class="visually-hidden" type="file" id="image-input" accept="image/*" /><button class="upload-zone" id="upload-zone" data-action="choose-image"><span class="upload-icon">${icon("upload", 21)}</span><strong>Choose a photo or scan</strong><span>JPG, PNG or WebP</span><span class="file-picked" id="file-picked">${escapeHtml(state.draft.filename)}</span></button><div class="privacy-note">${icon("lock", 15)} <span>Local OCR keeps the photo on this device. Cloud Vision is optional and sends the selected photo to your Cloud Run service and Google for recognition.</span></div><label class="cloud-ocr-choice"><input type="checkbox" id="cloud-ocr-enabled" /><span>Use Google Cloud Vision for this photo</span></label><div class="cloud-ocr-settings hidden" id="cloud-ocr-settings"><label class="field-label" for="cloud-ocr-endpoint">Cloud Run service URL</label><input id="cloud-ocr-endpoint" class="text-input" type="url" inputmode="url" placeholder="https://your-service-xxxxx.run.app" autocomplete="url" /><label class="field-label" for="cloud-ocr-token">Private access token</label><input id="cloud-ocr-token" class="text-input" type="password" placeholder="Paste the token from Cloud Shell" autocomplete="off" /><p class="field-hint">The token is used for this scan only and is not saved by the app.</p></div><div class="ocr-status" id="ocr-status" aria-live="polite"></div></div>
       <div class="demo-note">${icon("spark", 16)} <span><strong>Focused answer-key mode.</strong> Local OCR and parsing extract question numbers with the correct option letter (A–D). Review the detected answers before saving. This copy tests the A–D labels; it does not include question text or AI-generated distractors.</span></div>
       <button class="button button-primary full-button" data-action="generate">${icon("spark", 17)} Build my quiz ${icon("arrow", 17)}</button>
     </div>
@@ -227,7 +274,7 @@ function playView() {
     return `<button class="play-option ${cls}" data-action="answer" data-option="${oi}" ${answered ? "disabled" : ""}><span class="option-letter">${escapeHtml(option)}</span><span>Option ${escapeHtml(option)}</span>${answered && oi === q.correctIndex ? `<span class="answer-state">${icon("check", 17)}</span>` : answered && oi === selected ? `<span class="answer-state">${icon("close", 17)}</span>` : ""}</button>`;
   }).join("");
   return `<main class="shell play-shell">
-    <header class="topbar"><button class="back-link" data-action="library-from-play">${icon("back", 18)} Save & exit</button><div class="play-subject">${icon("book", 16)}<span>${escapeHtml(quiz.subject)} · ${escapeHtml(quiz.exerciseName || "Exercise")}</span></div><span class="privacy-chip">${icon("lock", 14)} Saved</span></header>
+    <header class="topbar"><button class="back-link" data-action="library-from-play">${icon("back", 18)} Save & exit</button><div class="play-subject">${icon("book", 16)}<span>${escapeHtml(folderPathForQuiz(quiz))}</span></div><span class="privacy-chip">${icon("lock", 14)} Saved</span></header>
     <div class="quiz-progress"><div class="quiz-progress-label"><span>QUESTION ${String(index + 1).padStart(2, "0")} <span class="of-label">/ ${String(quiz.questions.length).padStart(2, "0")}</span></span><span>${percent}%</span></div><div class="progress-track"><span style="width:${percent}%"></span></div></div>
     <section class="question-stage"><div class="question-kicker">${q.topic ? `<span class="topic-tag">${escapeHtml(q.topic)}</span>` : "TAKE YOUR TIME"}<span class="question-index">${index + 1} of ${quiz.questions.length}</span></div><h1>${escapeHtml(q.question)}</h1><p class="choose-hint">${answered ? "Here's how you did." : "Choose the best answer."}</p><div class="play-options">${options}</div>
       ${answered ? `<div class="feedback ${selected === q.correctIndex ? "feedback-correct" : "feedback-wrong"}"><span class="feedback-icon">${icon(selected === q.correctIndex ? "check" : "close", 17)}</span><span><strong>${selected === q.correctIndex ? "That's right!" : "Not quite."}</strong>${selected === q.correctIndex ? " Keep building on it." : ` The correct option is ${escapeHtml(q.options[q.correctIndex])}.`}</span></div><button class="button button-primary next-button" data-action="next-question">${index === quiz.questions.length - 1 ? "See my results" : "Next question"} ${icon("arrow", 17)}</button>` : ""}
@@ -253,7 +300,7 @@ function resultView() {
   const summary = scorePercent === 100 ? "A perfect round. You know this material well." : scorePercent >= 75 ? "Strong work. A little review will make it stick." : scorePercent >= 50 ? "Good progress. Focused practice will help." : "A solid start. Review the tricky parts and try again.";
   return `<main class="shell narrow-shell result-shell">
     <header class="topbar"><button class="back-link" data-action="home">${icon("back", 18)} Library</button><a class="brand" href="#" data-action="home"><span class="brand-mark">r</span> recall</a><span class="privacy-chip">${icon("lock", 14)} Private</span></header>
-    <section class="result-hero"><div class="result-medal ${scorePercent >= 70 ? "medal-good" : ""}">${scorePercent === 100 ? icon("spark", 27) : `${scorePercent}%`}</div><span class="eyebrow">ROUND COMPLETE</span><h1>Nice work showing up.</h1><p>${escapeHtml(quiz.subject)} · ${escapeHtml(quiz.exerciseName || "Exercise")} · ${quiz.questions.length} questions</p><div class="score-card"><div class="score-main"><strong>${correctCount}<span>/${quiz.questions.length}</span></strong><span>correct answers</span></div><div class="score-divider"></div><div class="score-stat"><span class="stat-dot stat-green"></span><strong>${correctCount}</strong><span>Correct</span></div><div class="score-stat"><span class="stat-dot stat-red"></span><strong>${wrongCount}</strong><span>To review</span></div></div><p class="result-summary">${summary}</p></section>
+    <section class="result-hero"><div class="result-medal ${scorePercent >= 70 ? "medal-good" : ""}">${scorePercent === 100 ? icon("spark", 27) : `${scorePercent}%`}</div><span class="eyebrow">ROUND COMPLETE</span><h1>Nice work showing up.</h1><p>${escapeHtml(folderPathForQuiz(quiz))} · ${quiz.questions.length} questions</p><div class="score-card"><div class="score-main"><strong>${correctCount}<span>/${quiz.questions.length}</span></strong><span>correct answers</span></div><div class="score-divider"></div><div class="score-stat"><span class="stat-dot stat-green"></span><strong>${correctCount}</strong><span>Correct</span></div><div class="score-stat"><span class="stat-dot stat-red"></span><strong>${wrongCount}</strong><span>To review</span></div></div><p class="result-summary">${summary}</p></section>
     <section class="insights-section"><div class="section-heading insight-heading"><div><span class="eyebrow">YOUR TAKEAWAYS</span><h2>What to review next</h2></div></div>
       ${weakAreas.length ? `<div class="weak-area-list">${weakAreas.map(([topic, count]) => `<div class="weak-area"><span class="weak-icon">${icon("book", 17)}</span><span><strong>${escapeHtml(topic)}</strong><small>${count} question${count === 1 ? "" : "s"} to revisit</small></span><span class="weak-count">${count}</span></div>`).join("")}</div>` : `<div class="all-correct-note">${icon("check", 18)} You got everything right. Keep it fresh with another round.</div>`}
     </section>
@@ -281,12 +328,62 @@ function parseAnswerKey(raw) {
   return [...pairsByNumber.values()].sort((a, b) => Number(a.number) - Number(b.number));
 }
 
+function parseOcrAnswerKey(raw) {
+  const normalized = raw.toUpperCase().replace(
+    /(\d{1,4}\s*[.):|,-]?\s*\(\s*)[35](?=\s*\))/g,
+    "$1B",
+  );
+  const pairsByNumber = new Map(parseAnswerKey(normalized).map((pair) => [pair.number, pair]));
+  const lines = normalized.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const numberPattern = /^(?:QUESTION\s*|Q\s*)?(\d{1,4})\s*[.):|,-]?\s*$/i;
+  const optionPattern = /^\(?\s*([A-D])\s*\)?$/i;
+  for (let index = 0; index < lines.length - 1; index += 1) {
+    const numberMatch = numberPattern.exec(lines[index]);
+    const optionMatch = optionPattern.exec(lines[index + 1]);
+    if (numberMatch && optionMatch && Number(numberMatch[1]) > 0) {
+      const number = String(Number(numberMatch[1]));
+      if (!pairsByNumber.has(number)) {
+        pairsByNumber.set(number, { number, option: optionMatch[1].toUpperCase() });
+      }
+    }
+  }
+  return [...pairsByNumber.values()].sort((a, b) => Number(a.number) - Number(b.number));
+}
+
+function mergeAnswerCandidates(candidates) {
+  const votesByNumber = new Map();
+  for (const candidate of candidates) {
+    for (const pair of candidate.pairs) {
+      if (!votesByNumber.has(pair.number)) votesByNumber.set(pair.number, []);
+      votesByNumber.get(pair.number).push({ ...pair, ...candidate });
+    }
+  }
+  return [...votesByNumber.values()]
+    .map((votes) => {
+      const primaryVotes = votes.filter((vote) => !vote.fallback);
+      const consideredVotes = primaryVotes.length ? primaryVotes : votes;
+      const optionCounts = new Map();
+      for (const vote of consideredVotes) {
+        optionCounts.set(vote.option, (optionCounts.get(vote.option) || 0) + 1);
+      }
+      const maxVotes = Math.max(...optionCounts.values());
+      const winningOptions = new Set([...optionCounts]
+        .filter(([, count]) => count === maxVotes)
+        .map(([option]) => option));
+      const winner = consideredVotes
+        .filter((vote) => winningOptions.has(vote.option))
+        .sort((a, b) => b.priority - a.priority || b.confidence - a.confidence)[0];
+      return { number: winner.number, option: winner.option };
+    })
+    .sort((a, b) => Number(a.number) - Number(b.number));
+}
+
 function formatAnswerKey(pairs) {
   return pairs.map(({ number, option }) => `${number}. ${option}`).join("\n");
 }
 
 function exerciseNameFromAnswerKey(raw) {
-  const match = raw.match(/^\s*EXERCISE\s+(\d+)\b/im);
+  const match = raw.match(/\bEXERCISE\s+(\d+)\b/i);
   return match ? `Exercise ${match[1]}` : "";
 }
 
@@ -312,7 +409,11 @@ function bindEvents() {
         event.preventDefault();
         state.screen = "library";
         render();
-      } else if (action === "new-quiz") openCreate(element.dataset.subject || "");
+      } else if (action === "new-quiz") openCreate(
+        element.dataset.subject || "",
+        element.dataset.topic || "",
+        element.dataset.book || "",
+      );
       else if (action === "source-text") switchSource("text");
       else if (action === "source-image") switchSource("image");
       else if (action === "choose-image") document.querySelector("#image-input")?.click();
@@ -328,10 +429,35 @@ function bindEvents() {
       else if (action === "replay") startQuiz(state.activeQuizId, true);
     });
   });
+  root.querySelector("#cloud-ocr-enabled")?.addEventListener("change", (event) => {
+    root.querySelector("#cloud-ocr-settings")?.classList.toggle("hidden", !event.target.checked);
+  });
   const subject = root.querySelector("#subject-input");
   subject?.addEventListener("input", () => {
     state.draft.subject = subject.value;
-    updateExerciseSuggestions(subject.value);
+    state.draft.topic = "";
+    state.draft.book = "";
+    root.querySelector("#topic-input").value = "";
+    root.querySelector("#book-input").value = "";
+    root.querySelector("#exercise-input").value = "";
+    state.draft.exerciseName = "";
+    updateFolderSuggestions();
+  });
+  const topic = root.querySelector("#topic-input");
+  topic?.addEventListener("input", () => {
+    state.draft.topic = topic.value;
+    state.draft.book = "";
+    root.querySelector("#book-input").value = "";
+    root.querySelector("#exercise-input").value = "";
+    state.draft.exerciseName = "";
+    updateFolderSuggestions();
+  });
+  const book = root.querySelector("#book-input");
+  book?.addEventListener("input", () => {
+    state.draft.book = book.value;
+    root.querySelector("#exercise-input").value = "";
+    state.draft.exerciseName = "";
+    updateFolderSuggestions();
   });
   const exercise = root.querySelector("#exercise-input");
   exercise?.addEventListener("input", () => { state.draft.exerciseName = exercise.value; });
@@ -356,25 +482,36 @@ function bindEvents() {
   });
 }
 
-function updateExerciseSuggestions(subject) {
-  const list = root.querySelector("#exercise-options");
-  if (list) {
-    list.innerHTML = exerciseNamesForSubject(subject)
-      .map((exercise) => `<option value="${escapeHtml(exercise)}"></option>`).join("");
+function updateFolderSuggestions() {
+  const subject = root.querySelector("#subject-input")?.value.trim() || "";
+  const topic = root.querySelector("#topic-input")?.value.trim() || "";
+  const book = root.querySelector("#book-input")?.value.trim() || "";
+  const suggestionLists = [
+    ["#topic-options", folderNamesForPath("topic", subject)],
+    ["#book-options", folderNamesForPath("book", subject, topic)],
+    ["#exercise-options", folderNamesForPath("exerciseName", subject, topic, book)],
+  ];
+  for (const [selector, names] of suggestionLists) {
+    const list = root.querySelector(selector);
+    if (list) list.innerHTML = names.map((name) => `<option value="${escapeHtml(name)}"></option>`).join("");
   }
 }
 
-function openCreate(subject = "") {
-  state.draft = { subject, exerciseName: "", text: "", questions: [], filename: "" };
+function openCreate(subject = "", topic = "", book = "") {
+  state.draft = { subject, topic, book, exerciseName: "", text: "", questions: [], filename: "" };
   state.screen = "create";
   render();
 }
 
 function syncDraft() {
   const subject = root.querySelector("#subject-input");
+  const topic = root.querySelector("#topic-input");
+  const book = root.querySelector("#book-input");
   const exercise = root.querySelector("#exercise-input");
   const text = root.querySelector("#answer-text");
   if (subject) state.draft.subject = subject.value;
+  if (topic) state.draft.topic = topic.value;
+  if (book) state.draft.book = book.value;
   if (exercise) state.draft.exerciseName = exercise.value;
   if (text) state.draft.text = text.value;
 }
@@ -402,24 +539,132 @@ async function handleImage(event) {
   if (picked) picked.textContent = file.name;
   if (status) status.innerHTML = `<span class="spinner"></span> Preparing your image and local OCR…`;
   try {
-    const image = await prepareOcrImage(file);
+    const cloudOcrEnabled = root.querySelector("#cloud-ocr-enabled")?.checked;
+    if (cloudOcrEnabled) {
+      await recognizeWithCloudVision(file, status);
+      return;
+    }
     const worker = await getOcrWorker((message) => {
       const percent = Math.round((message.progress || 0) * 100);
       if (status) status.innerHTML = `<span class="spinner"></span> Reading answer labels… ${percent}%`;
     });
-    const result = await worker.recognize(image);
-    const extractedText = result.data.text.toUpperCase().trim();
-    const pairs = parseAnswerKey(extractedText);
+    const orientations = [];
+    for (const rotation of [0, 90, 270]) {
+      if (status) status.innerHTML = `<span class="spinner"></span> Checking image orientation ${orientations.length + 1} of 3…`;
+      const image = await prepareOcrImage(file, rotation, 2);
+      await worker.setParameters({ tessedit_pageseg_mode: "11" });
+      const result = await worker.recognize(image);
+      const candidate = {
+        image,
+        rotation,
+        pairs: parseOcrAnswerKey(result.data.text),
+        confidence: result.data.confidence || 0,
+        priority: 2,
+      };
+      orientations.push(candidate);
+      if (candidate.pairs.length >= 12 && candidate.confidence >= 55) break;
+    }
+    orientations.sort((a, b) => b.pairs.length - a.pairs.length || b.confidence - a.confidence);
+    const bestOrientation = orientations[0];
+    if (status) status.innerHTML = `<span class="spinner"></span> Refining detected answers…`;
+    const refinementCandidates = [];
+    for (const refinement of [
+      { pageSegMode: "11", scale: 3, priority: 3 },
+      { pageSegMode: "12", scale: 2, priority: 1 },
+      { pageSegMode: "6", scale: 3, priority: 0, fallback: true },
+    ]) {
+      const image = await prepareOcrImage(file, bestOrientation.rotation, refinement.scale);
+      await worker.setParameters({ tessedit_pageseg_mode: refinement.pageSegMode });
+      const result = await worker.recognize(image);
+      refinementCandidates.push({
+        pairs: parseOcrAnswerKey(result.data.text),
+        confidence: result.data.confidence || 0,
+        priority: refinement.priority,
+        fallback: refinement.fallback || false,
+      });
+    }
+    const pairs = mergeAnswerCandidates([bestOrientation, ...refinementCandidates]);
+    await worker.setParameters({
+      tessedit_pageseg_mode: "6",
+      tessedit_char_whitelist: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 ",
+    });
+    const headingSide = bestOrientation.rotation === 0
+      ? "right"
+      : bestOrientation.rotation === 90 ? "bottom" : "top";
+    let headingImage = await prepareHeadingImage(file, bestOrientation.rotation, headingSide);
+    let headingResult = await worker.recognize(headingImage);
+    let detectedExerciseName = "";
+    if (!state.draft.exerciseName.trim()) {
+      detectedExerciseName = exerciseNameFromAnswerKey(headingResult.data.text);
+      if (!detectedExerciseName) {
+        const oppositeSide = { top: "bottom", bottom: "top", left: "right", right: "left" }[headingSide];
+        headingImage = await prepareHeadingImage(file, bestOrientation.rotation, oppositeSide);
+        headingResult = await worker.recognize(headingImage);
+        detectedExerciseName = exerciseNameFromAnswerKey(headingResult.data.text);
+      }
+    }
     switchSource("text");
-    state.draft.text = pairs.length ? formatAnswerKey(pairs) : extractedText;
+    if (!state.draft.exerciseName.trim()) state.draft.exerciseName = detectedExerciseName;
+    state.draft.text = formatAnswerKey(pairs);
     render();
     showToast(pairs.length
       ? `Read ${pairs.length} numbered answer${pairs.length === 1 ? "" : "s"}. Extra text was filtered out; review and edit below.`
-      : "No number-and-letter pairs found. Try a clearer photo or paste the key.");
+      : "Couldn't read numbered answers. Try a closer, upright photo or paste the key.");
   } catch (error) {
-    console.error("Local OCR failed:", error);
-    if (status) status.textContent = "OCR couldn't start. Check your connection to download the engine, or paste your text instead.";
+    console.error("OCR failed:", error);
+    if (status) status.textContent = error.message || "OCR couldn't start. Try again or paste your text instead.";
   }
+}
+
+async function recognizeWithCloudVision(file, status) {
+  const endpoint = root.querySelector("#cloud-ocr-endpoint")?.value.trim();
+  const token = root.querySelector("#cloud-ocr-token")?.value.trim();
+  if (!endpoint || !token) throw new Error("Enter your Cloud Run URL and private access token.");
+
+  let serviceUrl;
+  try {
+    serviceUrl = new URL(endpoint);
+  } catch {
+    throw new Error("Enter a valid Cloud Run service URL.");
+  }
+  if (serviceUrl.protocol !== "https:") {
+    throw new Error("Cloud Vision requires a secure HTTPS service URL.");
+  }
+  if (!serviceUrl.hostname.endsWith(".run.app")) {
+    throw new Error("Use the HTTPS URL ending in run.app from your Cloud Run service.");
+  }
+
+  if (status) status.innerHTML = `<span class="spinner"></span> Sending this photo to Google Cloud Vision…`;
+  const response = await fetch(`${serviceUrl.origin}/recognize`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": file.type || "application/octet-stream",
+    },
+    body: file,
+  });
+  let result;
+  try {
+    result = await response.json();
+  } catch {
+    throw new Error("The Cloud Run service returned an unreadable response.");
+  }
+  if (!response.ok) {
+    throw new Error(result.error || `Cloud OCR request failed (${response.status}).`);
+  }
+  if (typeof result.text !== "string") {
+    throw new Error("The Cloud Run service response did not contain recognized text.");
+  }
+
+  const pairs = parseOcrAnswerKey(result.text);
+  const detectedExerciseName = exerciseNameFromAnswerKey(result.text);
+  switchSource("text");
+  if (!state.draft.exerciseName.trim()) state.draft.exerciseName = detectedExerciseName;
+  state.draft.text = formatAnswerKey(pairs);
+  render();
+  showToast(pairs.length
+    ? `Cloud Vision read ${pairs.length} numbered answer${pairs.length === 1 ? "" : "s"}. Review before saving.`
+    : "Cloud Vision couldn't find numbered answers. Try a clearer photo or paste the key.");
 }
 
 let tesseractPromise;
@@ -460,7 +705,7 @@ async function getOcrWorker(onProgress) {
       .then(async (worker) => {
         await worker.setParameters({
           tessedit_char_whitelist: "0123456789ABCDabcd().:|,-; ",
-          tessedit_pageseg_mode: "6",
+          tessedit_pageseg_mode: "11",
         });
         return worker;
       });
@@ -473,13 +718,17 @@ async function getOcrWorker(onProgress) {
   }
 }
 
-async function prepareOcrImage(file) {
+async function prepareOcrImage(file, rotation = 0, requestedScale = 2) {
   const bitmap = await createImageBitmap(file);
-  const longestSide = Math.max(bitmap.width, bitmap.height);
-  const scale = Math.min(2400 / longestSide, Math.max(1, 1600 / longestSide));
+  const rotated = rotation === 90 || rotation === 270;
+  const sourceWidth = rotated ? bitmap.height : bitmap.width;
+  const sourceHeight = rotated ? bitmap.width : bitmap.height;
+  const scale = Math.min(requestedScale, 4800 / Math.max(sourceWidth, sourceHeight));
   const canvas = document.createElement("canvas");
-  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+  const width = Math.max(1, Math.round(sourceWidth * scale));
+  const height = Math.max(1, Math.round(sourceHeight * scale));
+  canvas.width = width;
+  canvas.height = height;
   const context = canvas.getContext("2d");
   if (!context) {
     bitmap.close();
@@ -487,13 +736,60 @@ async function prepareOcrImage(file) {
   }
   context.fillStyle = "#fff";
   context.fillRect(0, 0, canvas.width, canvas.height);
-  context.filter = "grayscale(1) contrast(1.3)";
-  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  context.filter = "grayscale(1) contrast(1.5)";
+  if (rotation) {
+    context.translate(canvas.width / 2, canvas.height / 2);
+    context.rotate(rotation * Math.PI / 180);
+    context.drawImage(bitmap, -bitmap.width * scale / 2, -bitmap.height * scale / 2, bitmap.width * scale, bitmap.height * scale);
+  } else {
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  }
   bitmap.close();
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => {
       if (blob) resolve(blob);
       else reject(new Error("Could not prepare the image for OCR."));
+    }, "image/png");
+  });
+}
+
+async function prepareHeadingImage(file, rotation, side) {
+  const bitmap = await createImageBitmap(file);
+  const rotated = rotation === 90 || rotation === 270;
+  const sourceWidth = rotated ? bitmap.height : bitmap.width;
+  const sourceHeight = rotated ? bitmap.width : bitmap.height;
+  const scale = Math.min(2, 4800 / Math.max(sourceWidth, sourceHeight));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(sourceWidth * scale));
+  canvas.height = Math.max(1, Math.round(sourceHeight * scale));
+  const context = canvas.getContext("2d");
+  if (!context) {
+    bitmap.close();
+    throw new Error("Image preprocessing is unavailable.");
+  }
+  if (rotation) {
+    context.translate(canvas.width / 2, canvas.height / 2);
+    context.rotate(rotation * Math.PI / 180);
+    context.drawImage(bitmap, -bitmap.width * scale / 2, -bitmap.height * scale / 2, bitmap.width * scale, bitmap.height * scale);
+  } else {
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  }
+  bitmap.close();
+  const horizontalCrop = side === "left" || side === "right";
+  const headingWidth = horizontalCrop ? Math.max(1, Math.round(canvas.width * 0.25)) : canvas.width;
+  const headingHeight = horizontalCrop ? canvas.height : Math.max(1, Math.round(canvas.height * 0.25));
+  const sourceX = side === "right" ? canvas.width - headingWidth : 0;
+  const sourceY = side === "bottom" ? canvas.height - headingHeight : 0;
+  const headingCanvas = document.createElement("canvas");
+  headingCanvas.width = headingWidth;
+  headingCanvas.height = headingHeight;
+  const headingContext = headingCanvas.getContext("2d");
+  if (!headingContext) throw new Error("Image preprocessing is unavailable.");
+  headingContext.drawImage(canvas, sourceX, sourceY, headingWidth, headingHeight, 0, 0, headingWidth, headingHeight);
+  return new Promise((resolve, reject) => {
+    headingCanvas.toBlob((blob) => {
+      if (blob) resolve(blob);
+      else reject(new Error("Could not prepare the exercise heading for OCR."));
     }, "image/png");
   });
 }
@@ -512,7 +808,11 @@ function generateQuiz() {
   }
   if (!state.draft.exerciseName.trim()) {
     state.draft.exerciseName = exerciseNameFromAnswerKey(state.draft.text)
-      || nextExerciseName(state.draft.subject.trim());
+      || nextExerciseName(
+        state.draft.subject.trim(),
+        state.draft.topic.trim(),
+        state.draft.book.trim(),
+      );
   }
   state.draft.questions = createQuestions(pairs);
   state.screen = "review";
@@ -535,10 +835,14 @@ function saveQuiz() {
   }
   const now = Date.now();
   const subject = state.draft.subject.trim();
+  const topic = state.draft.topic.trim();
+  const book = state.draft.book.trim();
   const quiz = {
     id: crypto.randomUUID ? crypto.randomUUID() : `${now}-${Math.random().toString(36).slice(2)}`,
     subject,
-    exerciseName: state.draft.exerciseName.trim() || nextExerciseName(subject),
+    topic,
+    book,
+    exerciseName: state.draft.exerciseName.trim() || nextExerciseName(subject, topic, book),
     questions: questions.map((q) => ({ ...q, options: [...q.options] })),
     answers: questions.map(() => null),
     currentIndex: 0,
