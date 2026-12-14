@@ -275,7 +275,9 @@ function reviewView() {
     <section class="create-intro review-intro"><span class="eyebrow">${isEditing ? "EDIT SAVED ANSWERS" : "REVIEW DETECTED ANSWERS"}</span><h1>${escapeHtml(state.draft.exerciseName || "Your quiz")}</h1><p>${isEditing
       ? `${escapeHtml(state.draft.subject)} · Change incorrect options below. Your saved selections stay; the previous best score resets when you save.`
       : `${escapeHtml(state.draft.subject)} · ${qs.length} numbered answers found. Confirm the option letter for each question, then save your quiz.`}</p></section>
-    <div class="review-list">${qs.map((q, i) => reviewQuestion(q, i)).join("")}</div>
+    <div class="review-list">${qs.map((q, i) => `${reviewQuestion(q, i)}${isEditing
+      ? `<button class="text-button question-insert-button" data-action="insert-question-after" data-index="${i}">${icon("plus", 15)} Add after question ${escapeHtml(q.number || i + 1)}</button>`
+      : ""}`).join("")}</div>
     <div class="review-actions"><button class="button button-secondary" data-action="${isEditing ? "cancel-edit" : "back-create"}">${icon("back", 16)} ${isEditing ? "Cancel" : "Edit source"}</button>${isEditing ? `<button class="button button-secondary" data-action="add-question-review">${icon("plus", 16)} Add question</button>` : ""}<button class="button button-primary" data-action="save-quiz">${isEditing ? "Save changes" : "Save to library"} ${icon("arrow", 17)}</button></div>
     <p class="privacy-caption">${icon("spark", 14)} ${isEditing ? "Your quiz progress is kept. Review the saved answers after updating the key." : "OCR may misread a letter. Tap the correct option if you need to fix it."}</p>
   </main>`;
@@ -308,7 +310,7 @@ function playView() {
   return `<main class="shell play-shell">
     <header class="topbar"><button class="back-link" data-action="library-from-play">${icon("back", 18)} Save & exit</button><div class="play-subject">${icon("book", 16)}<span>${escapeHtml(folderPathForQuiz(quiz))}</span></div><div class="play-actions"><button class="back-link" data-action="edit-quiz" data-id="${quiz.id}" aria-label="Edit quiz">${icon("edit", 16)}<span class="play-action-label">Edit quiz</span></button></div><span class="privacy-chip">${icon("lock", 14)} Saved</span></header>
     <div class="quiz-progress"><div class="quiz-progress-label"><span>QUESTION ${String(index + 1).padStart(2, "0")} <span class="of-label">/ ${String(quiz.questions.length).padStart(2, "0")}</span></span><span>${percent}%</span></div><div class="progress-track"><span style="width:${percent}%"></span></div></div>
-    <section class="question-stage"><div class="question-kicker">${q.topic ? `<span class="topic-tag">${escapeHtml(q.topic)}</span>` : "TAKE YOUR TIME"}<span class="question-index">${index + 1} of ${quiz.questions.length}</span></div><h1>${escapeHtml(q.question)}</h1><p class="choose-hint">${answered ? "Here's how you did." : "Choose the best answer."}</p><div class="play-options">${options}</div><button class="text-button add-question-play" data-action="add-question-while-playing" data-id="${quiz.id}">${icon("plus", 16)} Add question</button>
+    <section class="question-stage"><div class="question-kicker">${q.topic ? `<span class="topic-tag">${escapeHtml(q.topic)}</span>` : "TAKE YOUR TIME"}<span class="question-index">${index + 1} of ${quiz.questions.length}</span></div><h1>${escapeHtml(q.question)}</h1><p class="choose-hint">${answered ? "Here's how you did." : "Choose the best answer."}</p><div class="play-options">${options}</div><div class="question-navigation"><button class="button button-secondary" data-action="previous-question" ${index === 0 ? "disabled" : ""}>${icon("back", 16)} Back</button>${!answered ? `<button class="button button-secondary" data-action="skip-question">${index === quiz.questions.length - 1 ? "Skip to results" : "Skip"} ${icon("arrow", 15)}</button>` : ""}</div><button class="text-button add-question-play" data-action="add-question-while-playing" data-id="${quiz.id}">${icon("plus", 16)} Add question</button>
       ${answered ? `<div class="feedback ${selected === q.correctIndex ? "feedback-correct" : "feedback-wrong"}"><span class="feedback-icon">${icon(selected === q.correctIndex ? "check" : "close", 17)}</span><span><strong>${selected === q.correctIndex ? "That's right!" : "Not quite."}</strong>${selected === q.correctIndex ? " Keep building on it." : ` The correct option is ${escapeHtml(q.options[q.correctIndex])}.`}</span></div><button class="button button-primary next-button" data-action="next-question">${index === quiz.questions.length - 1 ? "See my results" : "Next question"} ${icon("arrow", 17)}</button>` : ""}
     </section>
     <footer class="quiz-footer"><span>${icon("lock", 14)} Your progress saves as you go</span><span>${quiz.questions.length - index} to go</span></footer>
@@ -338,7 +340,10 @@ function resultView() {
     </section>
     <section class="answer-review"><div class="section-heading"><div><span class="eyebrow">QUESTION BY QUESTION</span><h2>Your answers</h2></div></div>${quiz.questions.map((q, i) => {
       const isCorrect = quiz.answers[i] === q.correctIndex;
-      return `<article class="answer-review-card"><span class="review-result-icon ${isCorrect ? "result-ok" : "result-no"}">${icon(isCorrect ? "check" : "close", 15)}</span><div class="answer-review-copy"><span class="review-small-label">QUESTION ${escapeHtml(q.number || i + 1)}</span><strong>${escapeHtml(q.question)}</strong><span class="${isCorrect ? "answer-correct-text" : "answer-wrong-text"}">Your answer: Option ${escapeHtml(q.options[quiz.answers[i]])}</span>${!isCorrect ? `<span class="answer-correct-text">Correct: Option ${escapeHtml(q.options[q.correctIndex])}</span>` : ""}</div></article>`;
+      const selectedOption = Number.isInteger(quiz.answers[i])
+        ? `Option ${escapeHtml(q.options[quiz.answers[i]])}`
+        : "Skipped";
+      return `<article class="answer-review-card"><span class="review-result-icon ${isCorrect ? "result-ok" : "result-no"}">${icon(isCorrect ? "check" : "close", 15)}</span><div class="answer-review-copy"><span class="review-small-label">QUESTION ${escapeHtml(q.number || i + 1)}</span><strong>${escapeHtml(q.question)}</strong><span class="${isCorrect ? "answer-correct-text" : "answer-wrong-text"}">Your answer: ${selectedOption}</span>${!isCorrect ? `<span class="answer-correct-text">Correct: Option ${escapeHtml(q.options[q.correctIndex])}</span>` : ""}</div></article>`;
     }).join("")}</section>
     <div class="result-actions"><button class="button button-secondary" data-action="home">Back to library</button><button class="button button-primary" data-action="replay">${icon("refresh", 17)} Practice again</button></div>
   </main>`;
@@ -419,7 +424,6 @@ function bindEvents() {
       else if (action === "edit-quiz") editSavedQuiz(element.dataset.id, state.screen === "play");
       else if (action === "add-question-while-playing") {
         editSavedQuiz(element.dataset.id, true);
-        if (state.editingQuizId) addQuestionToReview();
       }
       else if (action === "add-question") {
         state.postSaveQuizId = null;
@@ -430,12 +434,15 @@ function bindEvents() {
         render();
       }
       else if (action === "add-question-review") addQuestionToReview();
+      else if (action === "insert-question-after") addQuestionToReview(Number(element.dataset.index));
       else if (action === "cancel-edit") cancelSavedQuizEdit();
       else if (action === "remove-question") removeQuestion(Number(element.dataset.index));
       else if (action === "delete-quiz") deleteQuiz(element.dataset.id);
       else if (action === "resume" || action === "play-again") startQuiz(element.dataset.id, action === "play-again");
       else if (action === "answer") answerQuestion(Number(element.dataset.option));
       else if (action === "next-question") nextQuestion();
+      else if (action === "previous-question") previousQuestion();
+      else if (action === "skip-question") skipQuestion();
       else if (action === "library-from-play") {
         state.editReturnToPlay = false;
         state.screen = "library";
@@ -863,13 +870,14 @@ function removeQuestion(index) {
   } else render();
 }
 
-function addQuestionToReview() {
+function addQuestionToReview(afterIndex = state.draft.questions.length - 1) {
   const highestNumber = state.draft.questions.reduce((highest, question) => {
     const number = Number(question.number);
     return Number.isFinite(number) ? Math.max(highest, number) : highest;
   }, 0);
   const number = String(highestNumber + 1);
-  state.draft.questions.push({
+  const questionIndex = Math.max(0, Math.min(afterIndex + 1, state.draft.questions.length));
+  state.draft.questions.splice(questionIndex, 0, {
     number,
     question: `Which option is correct for question ${number}?`,
     options: ["A", "B", "C", "D"],
@@ -878,7 +886,7 @@ function addQuestionToReview() {
   });
   render();
   requestAnimationFrame(() => {
-    root.querySelector(`#q-text-${state.draft.questions.length - 1}`)?.focus();
+    root.querySelector(`#q-text-${questionIndex}`)?.focus();
   });
 }
 
@@ -997,13 +1005,41 @@ function nextQuestion() {
     persist();
     render();
   } else {
-    const score = quiz.questions.reduce((n, q, i) => n + (quiz.answers[i] === q.correctIndex ? 1 : 0), 0);
-    quiz.bestScore = quiz.bestScore === null ? score : Math.max(quiz.bestScore, score);
+    finishQuiz(quiz);
+  }
+}
+
+function previousQuestion() {
+  const quiz = findQuiz(state.activeQuizId);
+  if (!quiz || quiz.currentIndex === 0) return;
+  quiz.currentIndex -= 1;
+  quiz.updatedAt = Date.now();
+  persist();
+  render();
+}
+
+function skipQuestion() {
+  const quiz = findQuiz(state.activeQuizId);
+  if (!quiz) return;
+  if (quiz.currentIndex < quiz.questions.length - 1) {
+    quiz.currentIndex += 1;
     quiz.updatedAt = Date.now();
     persist();
-    state.screen = "results";
     render();
+  } else {
+    finishQuiz(quiz);
   }
+}
+
+function finishQuiz(quiz) {
+  const score = quiz.questions.reduce((n, q, i) => n + (quiz.answers[i] === q.correctIndex ? 1 : 0), 0);
+  quiz.bestScore = quiz.bestScore === null ? score : Math.max(quiz.bestScore, score);
+  const firstUnanswered = quiz.answers.findIndex((answer) => answer === null);
+  quiz.currentIndex = firstUnanswered >= 0 ? firstUnanswered : quiz.questions.length - 1;
+  quiz.updatedAt = Date.now();
+  persist();
+  state.screen = "results";
+  render();
 }
 
 render();

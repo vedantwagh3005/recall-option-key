@@ -90,7 +90,7 @@ On Android, open the HTTPS app address in Chrome and choose **Install app** / **
 
 Each saved quiz is filed in a hierarchy: **Subject → Topic → Book → Exercise**. Subject is required; topic and book are optional. Type a new folder name or choose an existing suggestion. If the exercise name is blank, the app assigns the next exercise number within that subject/topic/book path. The library displays collapsible topic and book folders; legacy quizzes without topic or book remain under **No topic / No book**. New quizzes added from a book folder inherit that folder path.
 
-Use **Edit quiz** while practicing to correct a question or its answer key, or **Add question** to append one. Saving returns you to the quiz, keeps prior answers where possible, and resets the best score because the key may have changed. You can also edit a saved quiz from the library.
+Use **Edit quiz** while practicing to correct a question or its answer key. Choose **Add after question N** to insert a question at that point, or use the bottom **Add question** button to append one. Saving returns you to the quiz and keeps prior answers where possible. **Back** moves one question at a time, so you can manually return to a skipped question; **Skip** leaves the current one unanswered. The best score resets after edits because the key may have changed. You can also edit a saved quiz from the library.
 
 ## Install
 

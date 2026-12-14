@@ -178,6 +178,7 @@ button { cursor: pointer; }
 .correct-hint input[type=checkbox] { accent-color: var(--sand); }
 .topic-input { width: 85px; border: 0; border-bottom: 1px solid #dfe6df; outline: 0; padding: 3px; font-size: 9px; color: #657369; }
 .review-actions { display: flex; justify-content: space-between; gap: 10px; margin-top: 16px; }
+.question-insert-button { margin: -5px 0 0 20px; font-size: 10px; }
 
 .play-shell { max-width: 900px; }
 .play-actions { display: flex; flex: 0 0 auto; gap: 8px; }
@@ -321,6 +322,9 @@ body { background: var(--page); color: var(--ink); }
 .play-option.option-correct .option-letter { color: #f0d7a8; background: #594326; }
 .play-option.option-wrong { color: #f0d2cf; border-color: #87544d; background: #332321; }
 .play-option.option-wrong .option-letter { color: #f0c3bd; background: #50312d; }
+.question-navigation { display: flex; justify-content: space-between; gap: 10px; margin-top: 14px; }
+.question-navigation .button { min-height: 39px; font-size: 11px; }
+.question-navigation .button:disabled { opacity: .45; cursor: not-allowed; transform: none; }
 .feedback-correct { color: #f0d9ad; background: #392c1d; }
 .feedback-correct .feedback-icon { background: #594326; }
 .feedback-wrong { color: #e7c2bd; background: #332321; }
