@@ -205,6 +205,7 @@ button { cursor: pointer; }
 .play-option.option-wrong .option-letter { background: #f8e6e3; color: #ae6057; }
 .answer-state { display: inline-flex; }
 .option-correct .answer-state { color: #438353; }.option-wrong .answer-state { color: #bb655b; }
+.add-question-play { margin-top: 14px; font-size: 11px; }
 .feedback { display: flex; align-items: center; gap: 9px; margin-top: 13px; padding: 11px 12px; border-radius: 8px; font-size: 10px; line-height: 1.5; }
 .feedback strong { display: block; font-size: 11px; margin-bottom: 1px; }
 .feedback-icon { display: grid; place-items: center; width: 25px; height: 25px; flex: 0 0 auto; border-radius: 50%; }
