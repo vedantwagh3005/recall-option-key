@@ -8,6 +8,7 @@ const state = {
   editingQuizId: null,
   toast: "",
   toastTimer: null,
+  postSaveQuizId: null,
 };
 
 function loadQuizzes() {
@@ -192,7 +193,24 @@ function libraryView() {
       <div class="library-footnote">${icon("lock", 14)} Your quizzes and progress stay in this browser. Nothing is synced.</div>
     </section>
     <footer class="footer"><span>${icon("book", 15)} ${totalQuestions} question${totalQuestions === 1 ? "" : "s"} ready when you are</span><span>Private by design</span></footer>
+    ${state.postSaveQuizId ? postSaveDialog(findQuiz(state.postSaveQuizId)) : ""}
   </main>`;
+}
+
+function postSaveDialog(quiz) {
+  if (!quiz) return "";
+  return `<div class="post-save-backdrop" role="presentation">
+    <section class="post-save-dialog" role="dialog" aria-modal="true" aria-labelledby="post-save-title">
+      <span class="post-save-icon">${icon("check", 24)}</span>
+      <span class="eyebrow">QUIZ SAVED</span>
+      <h2 id="post-save-title">${escapeHtml(quiz.exerciseName || "Your quiz")} is ready</h2>
+      <p>Would you like to add another question to this quiz?</p>
+      <div class="post-save-actions">
+        <button class="button button-primary" data-action="add-question" data-id="${quiz.id}">${icon("plus", 17)} Add another question</button>
+        <button class="button button-secondary" data-action="close-post-save">View library</button>
+      </div>
+    </section>
+  </div>`;
 }
 
 function quizCard(quiz) {
@@ -249,7 +267,7 @@ function reviewView() {
       ? `${escapeHtml(state.draft.subject)} · Change incorrect options below. Your saved selections stay; the previous best score resets when you save.`
       : `${escapeHtml(state.draft.subject)} · ${qs.length} numbered answers found. Confirm the option letter for each question, then save your quiz.`}</p></section>
     <div class="review-list">${qs.map((q, i) => reviewQuestion(q, i)).join("")}</div>
-    <div class="review-actions"><button class="button button-secondary" data-action="${isEditing ? "cancel-edit" : "back-create"}">${icon("back", 16)} ${isEditing ? "Cancel" : "Edit source"}</button><button class="button button-primary" data-action="save-quiz">${isEditing ? "Save changes" : "Save to library"} ${icon("arrow", 17)}</button></div>
+    <div class="review-actions"><button class="button button-secondary" data-action="${isEditing ? "cancel-edit" : "back-create"}">${icon("back", 16)} ${isEditing ? "Cancel" : "Edit source"}</button>${isEditing ? `<button class="button button-secondary" data-action="add-question-review">${icon("plus", 16)} Add question</button>` : ""}<button class="button button-primary" data-action="save-quiz">${isEditing ? "Save changes" : "Save to library"} ${icon("arrow", 17)}</button></div>
     <p class="privacy-caption">${icon("spark", 14)} ${isEditing ? "Your quiz progress is kept. Review the saved answers after updating the key." : "OCR may misread a letter. Tap the correct option if you need to fix it."}</p>
   </main>`;
 }
@@ -457,6 +475,15 @@ function bindEvents() {
       else if (action === "back-create") { syncDraft(); state.screen = "create"; render(); }
       else if (action === "save-quiz") saveQuiz();
       else if (action === "edit-quiz") editSavedQuiz(element.dataset.id);
+      else if (action === "add-question") {
+        state.postSaveQuizId = null;
+        editSavedQuiz(element.dataset.id);
+      }
+      else if (action === "close-post-save") {
+        state.postSaveQuizId = null;
+        render();
+      }
+      else if (action === "add-question-review") addQuestionToReview();
       else if (action === "cancel-edit") cancelSavedQuizEdit();
       else if (action === "remove-question") removeQuestion(Number(element.dataset.index));
       else if (action === "delete-quiz") deleteQuiz(element.dataset.id);
@@ -866,6 +893,25 @@ function removeQuestion(index) {
   } else render();
 }
 
+function addQuestionToReview() {
+  const highestNumber = state.draft.questions.reduce((highest, question) => {
+    const number = Number(question.number);
+    return Number.isFinite(number) ? Math.max(highest, number) : highest;
+  }, 0);
+  const number = String(highestNumber + 1);
+  state.draft.questions.push({
+    number,
+    question: `Which option is correct for question ${number}?`,
+    options: ["A", "B", "C", "D"],
+    correctIndex: 0,
+    topic: "",
+  });
+  render();
+  requestAnimationFrame(() => {
+    root.querySelector(`#q-text-${state.draft.questions.length - 1}`)?.focus();
+  });
+}
+
 function saveQuiz() {
   const questions = state.draft.questions;
   if (!questions.length || questions.some((q) => !q.question.trim() || q.options.some((option) => !option.trim()))) {
@@ -929,9 +975,9 @@ function saveQuiz() {
   state.quizzes.push(quiz);
   if (persist()) {
     state.activeQuizId = quiz.id;
+    state.postSaveQuizId = quiz.id;
     state.screen = "library";
     render();
-    showToast("Quiz saved to your library.");
   } else state.quizzes.pop();
 }
 

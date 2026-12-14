@@ -152,6 +152,13 @@ button { cursor: pointer; }
 .privacy-caption { display: flex; align-items: center; justify-content: center; gap: 6px; color: #87928b; font-size: 10px; margin: 17px 0 25px; text-align: center; }
 .hidden { display: none !important; }
 
+.post-save-backdrop { position: fixed; z-index: 50; inset: 0; display: grid; place-items: center; padding: 20px; background: #101311b8; backdrop-filter: blur(4px); }
+.post-save-dialog { width: min(440px, 100%); border: 1px solid #3d4641; border-radius: 16px; background: var(--paper); padding: 28px; text-align: center; box-shadow: 0 24px 80px #00000055; }
+.post-save-icon { width: 52px; height: 52px; margin: 0 auto 14px; display: grid; place-items: center; border-radius: 50%; background: var(--green-light); color: var(--green); }
+.post-save-dialog h2 { margin: 8px 0 7px; font: 700 21px Manrope, "Segoe UI", sans-serif; }
+.post-save-dialog p { margin: 0 0 21px; color: var(--muted); font-size: 13px; }
+.post-save-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+
 .review-intro { margin-bottom: 17px; }
 .review-list { display: grid; gap: 11px; }
 .review-card { padding: 17px 19px; }
