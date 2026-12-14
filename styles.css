@@ -180,6 +180,8 @@ button { cursor: pointer; }
 .review-actions { display: flex; justify-content: space-between; gap: 10px; margin-top: 16px; }
 
 .play-shell { max-width: 900px; }
+.play-actions { display: flex; flex: 0 0 auto; gap: 8px; }
+.play-actions .back-link { gap: 4px; font-size: 10px; white-space: nowrap; color: var(--green); }
 .play-subject { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 44%; color: #b4beb7; font-size: 12px; font-weight: 600; }
 .play-subject svg { flex: 0 0 auto; }
 .play-subject > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -381,6 +383,9 @@ body { background: var(--page); color: var(--ink); }
   .topic-input { width: 70px; }
   .review-actions .button { padding: 0 10px; font-size: 10px; }
   .play-subject { max-width: 35%; font-size: 10px; }
+  .play-actions { gap: 2px; }
+  .play-actions .back-link { padding: 8px 3px; }
+  .play-action-label { display: none; }
   .quiz-progress { margin-top: 25px; }
   .question-stage { margin-top: 38px; }
   .question-stage h1 { letter-spacing: -1px; }

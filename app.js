@@ -14,6 +14,7 @@ const state = {
   screen: "library",
   draft: { subject: "", topic: "", book: "", exerciseName: "", text: "", questions: [], filename: "" },
   editingQuizId: null,
+  editReturnToPlay: false,
   toast: "",
   toastTimer: null,
   postSaveQuizId: null,
@@ -305,7 +306,7 @@ function playView() {
     return `<button class="play-option ${cls}" data-action="answer" data-option="${oi}" ${answered ? "disabled" : ""}><span class="option-letter">${escapeHtml(option)}</span><span>Option ${escapeHtml(option)}</span>${answered && oi === q.correctIndex ? `<span class="answer-state">${icon("check", 17)}</span>` : answered && oi === selected ? `<span class="answer-state">${icon("close", 17)}</span>` : ""}</button>`;
   }).join("");
   return `<main class="shell play-shell">
-    <header class="topbar"><button class="back-link" data-action="library-from-play">${icon("back", 18)} Save & exit</button><div class="play-subject">${icon("book", 16)}<span>${escapeHtml(folderPathForQuiz(quiz))}</span></div><span class="privacy-chip">${icon("lock", 14)} Saved</span></header>
+    <header class="topbar"><button class="back-link" data-action="library-from-play">${icon("back", 18)} Save & exit</button><div class="play-subject">${icon("book", 16)}<span>${escapeHtml(folderPathForQuiz(quiz))}</span></div><div class="play-actions"><button class="back-link" data-action="edit-quiz" data-id="${quiz.id}" aria-label="Edit quiz">${icon("edit", 16)}<span class="play-action-label">Edit quiz</span></button><button class="back-link" data-action="add-question-while-playing" data-id="${quiz.id}" aria-label="Add question">${icon("plus", 16)}<span class="play-action-label">Add question</span></button></div><span class="privacy-chip">${icon("lock", 14)} Saved</span></header>
     <div class="quiz-progress"><div class="quiz-progress-label"><span>QUESTION ${String(index + 1).padStart(2, "0")} <span class="of-label">/ ${String(quiz.questions.length).padStart(2, "0")}</span></span><span>${percent}%</span></div><div class="progress-track"><span style="width:${percent}%"></span></div></div>
     <section class="question-stage"><div class="question-kicker">${q.topic ? `<span class="topic-tag">${escapeHtml(q.topic)}</span>` : "TAKE YOUR TIME"}<span class="question-index">${index + 1} of ${quiz.questions.length}</span></div><h1>${escapeHtml(q.question)}</h1><p class="choose-hint">${answered ? "Here's how you did." : "Choose the best answer."}</p><div class="play-options">${options}</div>
       ${answered ? `<div class="feedback ${selected === q.correctIndex ? "feedback-correct" : "feedback-wrong"}"><span class="feedback-icon">${icon(selected === q.correctIndex ? "check" : "close", 17)}</span><span><strong>${selected === q.correctIndex ? "That's right!" : "Not quite."}</strong>${selected === q.correctIndex ? " Keep building on it." : ` The correct option is ${escapeHtml(q.options[q.correctIndex])}.`}</span></div><button class="button button-primary next-button" data-action="next-question">${index === quiz.questions.length - 1 ? "See my results" : "Next question"} ${icon("arrow", 17)}</button>` : ""}
@@ -362,10 +363,11 @@ function findQuiz(id) {
   return state.quizzes.find((quiz) => quiz.id === id);
 }
 
-function editSavedQuiz(id) {
+function editSavedQuiz(id, returnToPlay = false) {
   const quiz = findQuiz(id);
   if (!quiz) return;
   state.editingQuizId = quiz.id;
+  state.editReturnToPlay = returnToPlay;
   state.draft = {
     subject: quiz.subject,
     topic: quiz.topic || "",
@@ -388,7 +390,8 @@ function editSavedQuiz(id) {
 
 function cancelSavedQuizEdit() {
   state.editingQuizId = null;
-  state.screen = "library";
+  state.screen = state.editReturnToPlay ? "play" : "library";
+  state.editReturnToPlay = false;
   render();
 }
 
@@ -399,6 +402,7 @@ function bindEvents() {
       if (action === "home") {
         event.preventDefault();
         state.editingQuizId = null;
+        state.editReturnToPlay = false;
         state.screen = "library";
         render();
       } else if (action === "new-quiz") openCreate(
@@ -412,7 +416,11 @@ function bindEvents() {
       else if (action === "generate") generateQuiz();
       else if (action === "back-create") { syncDraft(); state.screen = "create"; render(); }
       else if (action === "save-quiz") saveQuiz();
-      else if (action === "edit-quiz") editSavedQuiz(element.dataset.id);
+      else if (action === "edit-quiz") editSavedQuiz(element.dataset.id, state.screen === "play");
+      else if (action === "add-question-while-playing") {
+        editSavedQuiz(element.dataset.id, true);
+        if (state.editingQuizId) addQuestionToReview();
+      }
       else if (action === "add-question") {
         state.postSaveQuizId = null;
         editSavedQuiz(element.dataset.id);
@@ -428,7 +436,11 @@ function bindEvents() {
       else if (action === "resume" || action === "play-again") startQuiz(element.dataset.id, action === "play-again");
       else if (action === "answer") answerQuestion(Number(element.dataset.option));
       else if (action === "next-question") nextQuestion();
-      else if (action === "library-from-play") { state.screen = "library"; render(); }
+      else if (action === "library-from-play") {
+        state.editReturnToPlay = false;
+        state.screen = "library";
+        render();
+      }
       else if (action === "replay") startQuiz(state.activeQuizId, true);
     });
   });
@@ -881,6 +893,7 @@ function saveQuiz() {
     const quiz = findQuiz(state.editingQuizId);
     if (!quiz) {
       state.editingQuizId = null;
+      state.editReturnToPlay = false;
       state.screen = "library";
       showToast("This quiz is no longer available to edit.");
       return;
@@ -905,7 +918,8 @@ function saveQuiz() {
     quiz.updatedAt = now;
     if (persist()) {
       state.editingQuizId = null;
-      state.screen = "library";
+      state.screen = state.editReturnToPlay ? "play" : "library";
+      state.editReturnToPlay = false;
       render();
       showToast("Changes saved. Your answered choices were kept; best score reset.");
     } else {
