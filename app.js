@@ -1,3 +1,5 @@
+import { formatAnswerKey, mergeAnswerCandidates, parseAnswerKey, parseOcrAnswerKey } from "./ocr-utils.mjs";
+
 const STORAGE_KEY = "recall.option-key.quizzes.v1";
 const root = document.querySelector("#app");
 
@@ -248,8 +250,8 @@ function createView() {
       <p class="field-hint">Leave the exercise blank to number it automatically inside this subject, topic, and book.</p>
       <div class="input-divider"><span>ADD YOUR ANSWER KEY</span></div>
       <div class="source-tabs"><button class="source-tab active" data-action="source-text">${icon("file", 16)} Paste text</button><button class="source-tab" data-action="source-image">${icon("image", 16)} Upload a photo</button></div>
-      <div class="source-panel" id="text-panel"><label class="field-label" for="answer-text">Recognized answers · one per line</label><textarea id="answer-text" class="answer-textarea" placeholder="Exercise 1\\n1.(a)  2.(b)  3.(c)">${escapeHtml(state.draft.text)}</textarea><div class="textarea-hint"><span>Only numbered A–D answers are kept; OCR results are sorted one per line.</span><span class="char-count">${state.draft.text.length} chars</span></div></div>
-      <div class="source-panel image-panel hidden" id="image-panel"><input class="visually-hidden" type="file" id="image-input" accept="image/*" /><button class="upload-zone" id="upload-zone" data-action="choose-image"><span class="upload-icon">${icon("upload", 21)}</span><strong>Choose a photo or scan</strong><span>JPG, PNG or WebP</span><span class="file-picked" id="file-picked">${escapeHtml(state.draft.filename)}</span></button><div class="privacy-note">${icon("lock", 15)} <span>Local OCR keeps the photo on this device. Cloud Vision is optional and sends the selected photo to your Cloud Run service and Google for recognition.</span></div><label class="cloud-ocr-choice"><input type="checkbox" id="cloud-ocr-enabled" /><span>Use Google Cloud Vision for this photo</span></label><div class="cloud-ocr-settings hidden" id="cloud-ocr-settings"><label class="field-label" for="cloud-ocr-endpoint">Cloud Run service URL</label><input id="cloud-ocr-endpoint" class="text-input" type="url" inputmode="url" placeholder="https://your-service-xxxxx.run.app" autocomplete="url" /><label class="field-label" for="cloud-ocr-token">Private access token</label><input id="cloud-ocr-token" class="text-input" type="password" placeholder="Paste the token from Cloud Shell" autocomplete="off" /><p class="field-hint">The token is used for this scan only and is not saved by the app.</p></div><div class="ocr-status" id="ocr-status" aria-live="polite"></div></div>
+      <div class="source-panel" id="text-panel"><label class="field-label" for="answer-text">Recognized answers · one per line</label><textarea id="answer-text" class="answer-textarea" placeholder="1. (a)   2. (b)   3. (c)">${escapeHtml(state.draft.text)}</textarea><div class="textarea-hint"><span>Accepted format: 1. (a)  2. (b)  3. (c). Review OCR results before saving.</span><span class="char-count">${state.draft.text.length} chars</span></div></div>
+      <div class="source-panel image-panel hidden" id="image-panel"><input class="visually-hidden" type="file" id="image-input" accept="image/*" /><button class="upload-zone" id="upload-zone" data-action="choose-image"><span class="upload-icon">${icon("upload", 21)}</span><strong>Choose a photo or scan</strong><span>JPG, PNG or WebP</span><span>Keep the page upright, well-lit, and in focus.</span><span class="file-picked" id="file-picked">${escapeHtml(state.draft.filename)}</span></button><div class="privacy-note">${icon("lock", 15)} <span>Local OCR keeps the photo on this device. Cloud Vision is optional and sends the selected photo to your Cloud Run service and Google for recognition.</span></div><label class="cloud-ocr-choice"><input type="checkbox" id="cloud-ocr-enabled" /><span>Use Google Cloud Vision for this photo</span></label><div class="cloud-ocr-settings hidden" id="cloud-ocr-settings"><label class="field-label" for="cloud-ocr-endpoint">Cloud Run service URL</label><input id="cloud-ocr-endpoint" class="text-input" type="url" inputmode="url" placeholder="https://your-service-xxxxx.run.app" autocomplete="url" /><label class="field-label" for="cloud-ocr-token">Private access token</label><input id="cloud-ocr-token" class="text-input" type="password" placeholder="Paste the token from Cloud Shell" autocomplete="off" /><p class="field-hint">The token is used for this scan only and is not saved by the app.</p></div><div class="ocr-status" id="ocr-status" aria-live="polite"></div></div>
       <div class="demo-note">${icon("spark", 16)} <span><strong>Focused answer-key mode.</strong> Local OCR and parsing extract question numbers with the correct option letter (A–D). Review the detected answers before saving. This copy tests the A–D labels; it does not include question text or AI-generated distractors.</span></div>
       <button class="button button-primary full-button" data-action="generate">${icon("spark", 17)} Build my quiz ${icon("arrow", 17)}</button>
     </div>
@@ -333,76 +335,6 @@ function resultView() {
     }).join("")}</section>
     <div class="result-actions"><button class="button button-secondary" data-action="home">Back to library</button><button class="button button-primary" data-action="replay">${icon("refresh", 17)} Practice again</button></div>
   </main>`;
-}
-
-function parseAnswerKey(raw) {
-  const pattern = /(?:^|[\s,;|])(?:QUESTION\s*|Q\s*)?(\d{1,4})\s*[.):|,-]?\s*\(?\s*([A-D])\s*\)?(?=$|[\s,;|])/gi;
-  const pairsByNumber = new Map();
-  for (const line of raw.toUpperCase().split(/\r?\n/)) {
-    let match;
-    while ((match = pattern.exec(line)) !== null) {
-      const number = Number(match[1]);
-      if (number > 0 && !pairsByNumber.has(number)) {
-        pairsByNumber.set(number, { number: String(number), option: match[2] });
-      }
-    }
-    pattern.lastIndex = 0;
-  }
-  return [...pairsByNumber.values()].sort((a, b) => Number(a.number) - Number(b.number));
-}
-
-function parseOcrAnswerKey(raw) {
-  const normalized = raw.toUpperCase().replace(
-    /(\d{1,4}\s*[.):|,-]?\s*\(\s*)[35](?=\s*\))/g,
-    "$1B",
-  );
-  const pairsByNumber = new Map(parseAnswerKey(normalized).map((pair) => [pair.number, pair]));
-  const lines = normalized.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-  const numberPattern = /^(?:QUESTION\s*|Q\s*)?(\d{1,4})\s*[.):|,-]?\s*$/i;
-  const optionPattern = /^\(?\s*([A-D])\s*\)?$/i;
-  for (let index = 0; index < lines.length - 1; index += 1) {
-    const numberMatch = numberPattern.exec(lines[index]);
-    const optionMatch = optionPattern.exec(lines[index + 1]);
-    if (numberMatch && optionMatch && Number(numberMatch[1]) > 0) {
-      const number = String(Number(numberMatch[1]));
-      if (!pairsByNumber.has(number)) {
-        pairsByNumber.set(number, { number, option: optionMatch[1].toUpperCase() });
-      }
-    }
-  }
-  return [...pairsByNumber.values()].sort((a, b) => Number(a.number) - Number(b.number));
-}
-
-function mergeAnswerCandidates(candidates) {
-  const votesByNumber = new Map();
-  for (const candidate of candidates) {
-    for (const pair of candidate.pairs) {
-      if (!votesByNumber.has(pair.number)) votesByNumber.set(pair.number, []);
-      votesByNumber.get(pair.number).push({ ...pair, ...candidate });
-    }
-  }
-  return [...votesByNumber.values()]
-    .map((votes) => {
-      const primaryVotes = votes.filter((vote) => !vote.fallback);
-      const consideredVotes = primaryVotes.length ? primaryVotes : votes;
-      const optionCounts = new Map();
-      for (const vote of consideredVotes) {
-        optionCounts.set(vote.option, (optionCounts.get(vote.option) || 0) + 1);
-      }
-      const maxVotes = Math.max(...optionCounts.values());
-      const winningOptions = new Set([...optionCounts]
-        .filter(([, count]) => count === maxVotes)
-        .map(([option]) => option));
-      const winner = consideredVotes
-        .filter((vote) => winningOptions.has(vote.option))
-        .sort((a, b) => b.priority - a.priority || b.confidence - a.confidence)[0];
-      return { number: winner.number, option: winner.option };
-    })
-    .sort((a, b) => Number(a.number) - Number(b.number));
-}
-
-function formatAnswerKey(pairs) {
-  return pairs.map(({ number, option }) => `${number}. ${option}`).join("\n");
 }
 
 function exerciseNameFromAnswerKey(raw) {
@@ -615,8 +547,8 @@ async function handleImage(event) {
       if (status) status.innerHTML = `<span class="spinner"></span> Reading answer labels… ${percent}%`;
     });
     const orientations = [];
-    for (const rotation of [0, 90, 270]) {
-      if (status) status.innerHTML = `<span class="spinner"></span> Checking image orientation ${orientations.length + 1} of 3…`;
+    for (const rotation of [0, 90, 180, 270]) {
+      if (status) status.innerHTML = `<span class="spinner"></span> Checking image orientation ${orientations.length + 1} of 4…`;
       const image = await prepareOcrImage(file, rotation, 2);
       await worker.setParameters({ tessedit_pageseg_mode: "11" });
       const result = await worker.recognize(image);
@@ -654,9 +586,7 @@ async function handleImage(event) {
       tessedit_pageseg_mode: "6",
       tessedit_char_whitelist: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 ",
     });
-    const headingSide = bestOrientation.rotation === 0
-      ? "right"
-      : bestOrientation.rotation === 90 ? "bottom" : "top";
+    const headingSide = ({ 0: "right", 90: "bottom", 180: "left", 270: "top" })[bestOrientation.rotation];
     let headingImage = await prepareHeadingImage(file, bestOrientation.rotation, headingSide);
     let headingResult = await worker.recognize(headingImage);
     let detectedExerciseName = "";
