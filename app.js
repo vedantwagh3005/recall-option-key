@@ -1,9 +1,11 @@
 import {
   formatAnswerKey,
+  conflictingAnswerNumbers,
   mergeAnswerCandidates,
   missingQuestionNumbers,
   parseAnswerKey,
   parseOcrAnswerKey,
+  uncertainAnswerNumbers,
 } from "./ocr-utils.mjs";
 
 const STORAGE_KEY = "recall.option-key.quizzes.v1";
@@ -12,7 +14,7 @@ const root = document.querySelector("#app");
 const state = {
   quizzes: loadQuizzes(),
   screen: "library",
-  draft: { subject: "", topic: "", book: "", exerciseName: "", text: "", questions: [], filename: "" },
+  draft: { subject: "", topic: "", book: "", exerciseName: "", text: "", questions: [], filename: "", uncertainAnswerNumbers: [] },
   editingQuizId: null,
   editReturnToPlay: false,
   toast: "",
@@ -269,14 +271,26 @@ function createView() {
 function reviewView() {
   const qs = state.draft.questions;
   const isEditing = Boolean(state.editingQuizId);
+  const manualAnswerCount = qs.filter((question) => !Number.isInteger(question.correctIndex)).length;
+  const manualReviewNumbers = state.draft.manualReviewNumbers || [];
+  const manualReviewSet = new Set(manualReviewNumbers);
+  const isManualOnlyReview = !isEditing && manualReviewNumbers.length > 0;
+  const recognizedAnswerCount = qs.length - manualReviewNumbers.length;
+  const remainingManualAnswerCount = qs.filter((question) => manualReviewSet.has(question.number)
+    && !Number.isInteger(question.correctIndex)).length;
+  const reviewQuestions = qs
+    .map((question, index) => ({ question, index }))
+    .filter(({ question }) => !isManualOnlyReview || manualReviewSet.has(question.number));
   return `<main class="shell narrow-shell">
     <header class="topbar"><button class="back-link" data-action="${isEditing ? "cancel-edit" : "back-create"}">${icon("back", 18)} ${isEditing ? "Cancel editing" : "Edit source"}</button><a class="brand" href="#" data-action="home"><span class="brand-mark">r</span> recall</a><span class="privacy-chip">${icon("lock", 14)} Private</span></header>
     <div class="step-indicator"><span class="step-done"></span><span class="step-active"></span><span></span></div>
     <section class="create-intro review-intro"><span class="eyebrow">${isEditing ? "EDIT SAVED ANSWERS" : "REVIEW DETECTED ANSWERS"}</span><h1>${escapeHtml(state.draft.exerciseName || "Your quiz")}</h1><p>${isEditing
       ? `${escapeHtml(state.draft.subject)} · Change incorrect options below. Your saved selections stay; the previous best score resets when you save.`
-      : `${escapeHtml(state.draft.subject)} · ${qs.length} numbered answers found. Confirm the option letter for each question, then save your quiz.`}</p></section>
-    <div class="review-list">${qs.map((q, i) => `${reviewQuestion(q, i)}${isEditing
-      ? `<button class="text-button question-insert-button" data-action="insert-question-after" data-index="${i}">${icon("plus", 15)} Add after question ${escapeHtml(q.number || i + 1)}</button>`
+      : isManualOnlyReview
+        ? `${escapeHtml(state.draft.subject)} · ${recognizedAnswerCount} recognized answer${recognizedAnswerCount === 1 ? "" : "s"} will be kept. ${remainingManualAnswerCount ? `${remainingManualAnswerCount} question${remainingManualAnswerCount === 1 ? "" : "s"} shown below still need a manual answer.` : "Your manual answers are ready to save."}`
+      : `${escapeHtml(state.draft.subject)} · ${qs.length} questions found.${manualAnswerCount ? ` ${manualAnswerCount} need a manual answer before saving.` : " Confirm the option letter for each question, then save your quiz."}`}</p></section>
+    <div class="review-list">${reviewQuestions.map(({ question, index }) => `${reviewQuestion(question, index)}${isEditing
+      ? `<button class="text-button question-insert-button" data-action="insert-question-after" data-index="${index}">${icon("plus", 15)} Add after question ${escapeHtml(question.number || index + 1)}</button>`
       : ""}`).join("")}</div>
     <div class="review-actions"><button class="button button-secondary" data-action="${isEditing ? "cancel-edit" : "back-create"}">${icon("back", 16)} ${isEditing ? "Cancel" : "Edit source"}</button>${isEditing ? `<button class="button button-secondary" data-action="add-question-review">${icon("plus", 16)} Add question</button>` : ""}<button class="button button-primary" data-action="save-quiz">${isEditing ? "Save changes" : "Save to library"} ${icon("arrow", 17)}</button></div>
     <p class="privacy-caption">${icon("spark", 14)} ${isEditing ? "Your quiz progress is kept. Review the saved answers after updating the key." : "OCR may misread a letter. Tap the correct option if you need to fix it."}</p>
@@ -285,10 +299,12 @@ function reviewView() {
 
 function reviewQuestion(q, index) {
   const number = q.number || index + 1;
-  return `<article class="review-card"><div class="review-card-head"><span class="question-number">QUESTION ${escapeHtml(number)}</span><button class="icon-button remove-question" data-action="remove-question" data-index="${index}" aria-label="Remove question">${icon("close", 17)}</button></div>
+  const needsManualAnswer = !Number.isInteger(q.correctIndex);
+  return `<article class="review-card ${needsManualAnswer ? "manual-answer-needed" : ""}"><div class="review-card-head"><span class="question-number">QUESTION ${escapeHtml(number)}</span><button class="icon-button remove-question" data-action="remove-question" data-index="${index}" aria-label="Remove question">${icon("close", 17)}</button></div>
     <label class="sr-only" for="q-text-${index}">Question ${escapeHtml(number)}</label><textarea class="review-question-input" id="q-text-${index}" data-field="question" data-index="${index}">${escapeHtml(q.question)}</textarea>
+    ${needsManualAnswer ? `<p class="manual-answer-note" role="status">${icon("spark", 14)} ${escapeHtml(q.manualReason || "Choose the correct option manually before saving.")}</p>` : ""}
     <div class="options-list">${q.options.map((option, oi) => `<label class="option-edit ${oi === q.correctIndex ? "correct-edit" : ""}"><input type="radio" name="correct-${index}" data-field="correct" data-index="${index}" data-option="${oi}" ${oi === q.correctIndex ? "checked" : ""} /><span class="option-letter">${option}</span><span class="option-choice-name">Option ${option}</span><span class="option-marker">${oi === q.correctIndex ? icon("check", 15) : ""}</span></label>`).join("")}</div>
-    <div class="correct-hint">${icon("check", 14)} Correct option: ${q.options[q.correctIndex]}</div>
+    <div class="correct-hint">${Number.isInteger(q.correctIndex) ? `${icon("check", 14)} Correct option: ${q.options[q.correctIndex]}` : "Select the correct option above."}</div>
   </article>`;
 }
 
@@ -355,13 +371,33 @@ function exerciseNameFromAnswerKey(raw) {
 }
 
 function createQuestions(pairs) {
-  return pairs.map((pair) => ({
-    number: pair.number,
-    question: `Which option is correct for question ${pair.number}?`,
-    options: ["A", "B", "C", "D"],
-    correctIndex: ["A", "B", "C", "D"].indexOf(pair.option),
-    topic: "",
-  }));
+  const missingNumbers = new Set(missingQuestionNumbers(pairs));
+  const ambiguousNumbers = new Set([
+    ...conflictingAnswerNumbers(state.draft.text),
+    ...(state.draft.uncertainAnswerNumbers || []),
+  ]);
+  const questions = pairs.map((pair) => {
+    const ambiguous = ambiguousNumbers.has(pair.number);
+    return {
+      number: pair.number,
+      question: `Which option is correct for question ${pair.number}?`,
+      options: ["A", "B", "C", "D"],
+      correctIndex: ambiguous ? null : ["A", "B", "C", "D"].indexOf(pair.option),
+      manualReason: ambiguous ? "The answer key gives conflicting readings for this question. Choose the correct option manually." : "",
+      topic: "",
+    };
+  });
+  for (const number of missingNumbers) {
+    questions.push({
+      number,
+      question: `Which option is correct for question ${number}?`,
+      options: ["A", "B", "C", "D"],
+      correctIndex: null,
+      manualReason: "No answer was recognized for this question number. Enter its correct option manually.",
+      topic: "",
+    });
+  }
+  return questions.sort((a, b) => Number(a.number) - Number(b.number));
 }
 
 function findQuiz(id) {
@@ -388,6 +424,8 @@ function editSavedQuiz(id, returnToPlay = false) {
       originalIndex,
     })),
     filename: "",
+    uncertainAnswerNumbers: [],
+    manualReviewNumbers: [],
   };
   state.screen = "review";
   render();
@@ -486,6 +524,7 @@ function bindEvents() {
   const text = root.querySelector("#answer-text");
   text?.addEventListener("input", () => {
     state.draft.text = text.value;
+    state.draft.uncertainAnswerNumbers = [];
     const count = root.querySelector(".char-count");
     if (count) count.textContent = `${text.value.length} chars`;
   });
@@ -521,7 +560,7 @@ function updateFolderSuggestions() {
 
 function openCreate(subject = "", topic = "", book = "") {
   state.editingQuizId = null;
-  state.draft = { subject, topic, book, exerciseName: "", text: "", questions: [], filename: "" };
+  state.draft = { subject, topic, book, exerciseName: "", text: "", questions: [], filename: "", uncertainAnswerNumbers: [], manualReviewNumbers: [] };
   state.screen = "create";
   render();
 }
@@ -556,6 +595,7 @@ async function handleImage(event) {
     showToast("Please choose an image file.");
     return;
   }
+  state.draft.uncertainAnswerNumbers = [];
   state.draft.filename = file.name;
   const picked = root.querySelector("#file-picked");
   const status = root.querySelector("#ocr-status");
@@ -626,9 +666,11 @@ async function handleImage(event) {
       const missedSet = new Set(missingNumbers);
       const recoveredPairs = mergeAnswerCandidates(retryCandidates)
         .filter((pair) => missedSet.has(pair.number));
+      candidates.push(...retryCandidates);
       pairs = [...firstPassPairs, ...recoveredPairs]
         .sort((a, b) => Number(a.number) - Number(b.number));
     }
+    state.draft.uncertainAnswerNumbers = uncertainAnswerNumbers(candidates);
     await worker.setParameters({
       tessedit_pageseg_mode: "6",
       tessedit_char_whitelist: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 ",
@@ -704,6 +746,7 @@ async function recognizeWithCloudVision(file, status) {
   switchSource("text");
   if (!state.draft.exerciseName.trim()) state.draft.exerciseName = detectedExerciseName;
   state.draft.text = formatAnswerKey(pairs);
+  state.draft.uncertainAnswerNumbers = conflictingAnswerNumbers(result.text);
   render();
   showToast(pairs.length
     ? `Cloud Vision read ${pairs.length} numbered answer${pairs.length === 1 ? "" : "s"}. Review before saving.`
@@ -858,12 +901,17 @@ function generateQuiz() {
       );
   }
   state.draft.questions = createQuestions(pairs);
+  state.draft.manualReviewNumbers = state.draft.questions
+    .filter((question) => !Number.isInteger(question.correctIndex))
+    .map((question) => question.number);
   state.screen = "review";
   render();
 }
 
 function removeQuestion(index) {
-  state.draft.questions.splice(index, 1);
+  const [removedQuestion] = state.draft.questions.splice(index, 1);
+  state.draft.manualReviewNumbers = (state.draft.manualReviewNumbers || [])
+    .filter((number) => number !== removedQuestion?.number);
   if (!state.draft.questions.length) {
     state.screen = "create";
     showToast("Add at least one question to continue.");
@@ -881,7 +929,8 @@ function addQuestionToReview(afterIndex = state.draft.questions.length - 1) {
     number,
     question: `Which option is correct for question ${number}?`,
     options: ["A", "B", "C", "D"],
-    correctIndex: 0,
+    correctIndex: null,
+    manualReason: "Set the correct option manually before saving.",
     topic: "",
   });
   render();
@@ -894,6 +943,10 @@ function saveQuiz() {
   const questions = state.draft.questions;
   if (!questions.length || questions.some((q) => !q.question.trim() || q.options.some((option) => !option.trim()))) {
     showToast("Fill in the question and all four answer choices.");
+    return;
+  }
+  if (questions.some((q) => !Number.isInteger(q.correctIndex) || q.correctIndex < 0 || q.correctIndex > 3)) {
+    showToast("Choose the correct option for every flagged question before saving.");
     return;
   }
   const now = Date.now();

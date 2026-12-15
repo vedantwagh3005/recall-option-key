@@ -342,6 +342,9 @@ body { background: var(--page); color: var(--ink); }
 .library-footnote, .footer, .privacy-caption, .question-index, .quiz-footer { color: #ad9a81; }
 .review-small-label, .question-number, .eyebrow { color: #d4b68a; }
 .correct-hint { color: #e8cc9d; }
+.manual-answer-needed { border-color: #9a7040; }
+.manual-answer-note { display: flex; align-items: flex-start; gap: 7px; margin: 4px 0 11px; color: #f0c98e; font-size: 10px; line-height: 1.5; }
+.manual-answer-note svg { flex: 0 0 auto; margin-top: 1px; }
 .correct-hint label { color: #c4b397; }
 .best-score { color: #e2c393; }
 .result-summary, .hero-copy p, .create-intro p { color: #b7a58d; }
