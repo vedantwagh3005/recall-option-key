@@ -1,6 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { missingQuestionNumbers, parseOcrAnswerKey } from "./ocr-utils.mjs";
+import {
+  conflictingAnswerNumbers,
+  missingQuestionNumbers,
+  parseOcrAnswerKey,
+  uncertainAnswerNumbers,
+} from "./ocr-utils.mjs";
 
 test("parses numbered answers from compact and one-per-line layouts", () => {
   assert.deepEqual(
@@ -30,11 +35,27 @@ test("corrects B commonly recognized as 3 or 5 in parentheses", () => {
   );
 });
 
-test("finds missing question numbers only between recognized answers", () => {
+test("finds missing question numbers from question 1 through the highest answer", () => {
   assert.deepEqual(
     missingQuestionNumbers([{ number: "1" }, { number: "2" }, { number: "4" }, { number: "6" }]),
     ["3", "5"],
   );
-  assert.deepEqual(missingQuestionNumbers([{ number: "2" }, { number: "3" }]), []);
+  assert.deepEqual(missingQuestionNumbers([{ number: "2" }, { number: "3" }]), ["1"]);
+  assert.deepEqual(missingQuestionNumbers([{ number: "2" }]), ["1"]);
+  assert.deepEqual(missingQuestionNumbers([{ number: "1" }]), []);
   assert.deepEqual(missingQuestionNumbers([]), []);
+});
+
+test("flags conflicting repeated answers for manual review", () => {
+  assert.deepEqual(conflictingAnswerNumbers("1. A  2. B  1. C\n2. B"), ["1"]);
+  assert.deepEqual(conflictingAnswerNumbers("1. A\n1. A"), []);
+});
+
+test("flags tied OCR readings but ignores a decisive reading and fallback disagreement", () => {
+  assert.deepEqual(uncertainAnswerNumbers([
+    { pairs: [{ number: "1", option: "A" }] },
+    { pairs: [{ number: "1", option: "B" }] },
+    { pairs: [{ number: "2", option: "C" }] },
+    { pairs: [{ number: "2", option: "D" }], fallback: true },
+  ]), ["1"]);
 });

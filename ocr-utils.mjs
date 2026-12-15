@@ -14,6 +14,25 @@ export function parseAnswerKey(raw) {
   return [...pairsByNumber.values()].sort((a, b) => Number(a.number) - Number(b.number));
 }
 
+export function conflictingAnswerNumbers(raw) {
+  const pattern = /(?:^|[\s,;|])(?:QUESTION\s*|Q\s*)?(\d{1,4})\s*[.):|,-]?\s*\(?\s*([A-D])\s*\)?(?=$|[\s,;|])/gi;
+  const optionsByNumber = new Map();
+  for (const line of raw.toUpperCase().split(/\r?\n/)) {
+    let match;
+    while ((match = pattern.exec(line)) !== null) {
+      const number = String(Number(match[1]));
+      if (number === "0") continue;
+      if (!optionsByNumber.has(number)) optionsByNumber.set(number, new Set());
+      optionsByNumber.get(number).add(match[2]);
+    }
+    pattern.lastIndex = 0;
+  }
+  return [...optionsByNumber]
+    .filter(([, options]) => options.size > 1)
+    .map(([number]) => number)
+    .sort((a, b) => Number(a) - Number(b));
+}
+
 export function parseOcrAnswerKey(raw) {
   const normalized = raw.toUpperCase()
     .split(/\r?\n/)
@@ -71,15 +90,38 @@ export function mergeAnswerCandidates(candidates) {
     .sort((a, b) => Number(a.number) - Number(b.number));
 }
 
+export function uncertainAnswerNumbers(candidates) {
+  const votesByNumber = new Map();
+  for (const candidate of candidates) {
+    for (const pair of candidate.pairs) {
+      if (!votesByNumber.has(pair.number)) votesByNumber.set(pair.number, []);
+      votesByNumber.get(pair.number).push({ ...pair, ...candidate });
+    }
+  }
+  return [...votesByNumber]
+    .filter(([, votes]) => {
+      const primaryVotes = votes.filter((vote) => !vote.fallback);
+      const consideredVotes = primaryVotes.length ? primaryVotes : votes;
+      const optionCounts = new Map();
+      for (const vote of consideredVotes) {
+        optionCounts.set(vote.option, (optionCounts.get(vote.option) || 0) + 1);
+      }
+      const maxVotes = Math.max(...optionCounts.values());
+      return [...optionCounts.values()].filter((count) => count === maxVotes).length > 1;
+    })
+    .map(([number]) => number)
+    .sort((a, b) => Number(a) - Number(b));
+}
+
 export function missingQuestionNumbers(pairs) {
   const numbers = [...new Set(pairs
     .map((pair) => Number(pair.number))
     .filter((number) => Number.isInteger(number) && number > 0))]
     .sort((a, b) => a - b);
-  if (numbers.length < 2) return [];
+  if (!numbers.length) return [];
   const found = new Set(numbers);
   const missing = [];
-  for (let number = numbers[0] + 1; number < numbers[numbers.length - 1]; number += 1) {
+  for (let number = 1; number < numbers[numbers.length - 1]; number += 1) {
     if (!found.has(number)) missing.push(String(number));
   }
   return missing;

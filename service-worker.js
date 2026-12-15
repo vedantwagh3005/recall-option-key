@@ -1,11 +1,11 @@
-const CACHE_NAME = "option-key-static-v25";
+const CACHE_NAME = "option-key-static-v28";
 const APP_FILES = [
   "./",
   "./index.html",
   "./styles.css",
-  "./styles.css?v=30",
+  "./styles.css?v=31",
   "./app.js",
-  "./app.js?v=30",
+  "./app.js?v=32",
   "./ocr-utils.mjs",
   "./manifest.webmanifest",
   "./icon.svg",

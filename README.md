@@ -31,6 +31,7 @@ Question 4 - C
 The parser extracts numbered A–D pairs, including letters in parentheses, compact rows like `1B, 2D`, and an `Exercise 1` heading. The heading pre-fills the exercise/subfolder name; enter the subject separately. Unrelated text and option letters outside a numbered pair are ignored. OCR checks upright and rotated versions of the photo, uses multiple page-segmentation modes and image scales, filters out other text, removes duplicate question numbers, and sorts the results one per line for correction. It separately reads an exercise heading when present. The review screen also lets you change the correct option before saving.
 
 Local OCR also checks photos rotated by 180 degrees, corrects common OCR confusions such as `1` read as `I`/`l`/`|` and parenthesized `B` read as `3` or `5`, and retries at a higher image scale when detected question numbers have gaps.
+If question 1 or any number before the last recognized question is missing, or OCR reads conflict for a question, review shows only those highlighted rows and requires you to choose their correct A–D answers manually before saving. Other recognized answers are retained without being repeated in the review list.
 
 Because this answer-key format contains only correct letters, practice asks which A–D option is correct for each question number. This copy does not extract question text or generate AI distractors.
 
